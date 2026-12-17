@@ -1,0 +1,875 @@
+"""Dual-track persistence layer: Supabase PostgREST, local SQLite (WAL), and local JSON."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import secrets
+import sqlite3
+import uuid
+from datetime import date, timedelta
+
+from flask import request, session
+
+from .config import (
+    AUTH_FAILURE_WINDOW,
+    AUTH_LOCK_DURATION,
+    AUTH_MAX_FAILURES,
+    LOCAL_ACCOUNT_DB,
+    SUPABASE_KEY,
+    SUPABASE_URL,
+    _auth_failures,
+    _auth_failures_lock,
+    http_request,
+    log_warn,
+    now_china,
+    rt,
+)
+
+
+def is_db_configured() -> bool:
+    """是否已配置 Supabase 数据库。"""
+    return bool(rt('SUPABASE_URL', SUPABASE_URL) and rt('SUPABASE_KEY', SUPABASE_KEY))
+
+
+def is_local_auth_enabled() -> bool:
+    """本地桌面运行时的账号兜底库；Vercel 等只读环境禁用。"""
+    return (not os.getenv('VERCEL')) and os.getenv('ENABLE_LOCAL_ACCOUNTS', '1') != '0'
+
+
+def is_auth_enabled() -> bool:
+    """前端是否应启用账号系统。"""
+    return is_db_configured() or is_local_auth_enabled()
+
+
+def _rt_db_request(*args, **kwargs):
+    return rt('db_request', db_request)(*args, **kwargs)
+
+
+def build_supabase_headers(extra_headers=None):
+    supabase_key = rt('SUPABASE_KEY', SUPABASE_KEY)
+    """按 Supabase Key 类型构造请求头，兼容新版 secret key 和旧 JWT。"""
+    headers = {
+        'apikey': supabase_key,
+        'Content-Type': 'application/json'
+    }
+    # sb_secret_/sb_publishable_ 是 API Key，不是 JWT，不能作为 Bearer token。
+    if not supabase_key.startswith(('sb_secret_', 'sb_publishable_')):
+        headers['Authorization'] = f'Bearer {supabase_key}'
+    if extra_headers:
+        headers.update(extra_headers)
+    return headers
+
+
+def db_request(method, path, params=None, json_body=None, extra_headers=None):
+    """调用 Supabase PostgREST API
+    返回: 解析后的 JSON (list/dict)，请求失败时返回 None（调用方据此降级）
+    """
+    url = f"{rt('SUPABASE_URL', SUPABASE_URL)}/rest/v1/{path}"
+    headers = build_supabase_headers(extra_headers)
+    try:
+        resp = http_request(method, url, headers=headers, params=params,
+                                json=json_body, timeout=15)
+        if resp.status_code == 204:
+            return []
+        if resp.status_code not in (200, 201):
+            log_warn('%s', f"⚠️ [DB] {method} {path} → [{resp.status_code}] {resp.text[:200]}")
+            return None
+        return resp.json() if resp.text else []
+    except Exception as e:
+        log_warn('%s', f"⚠️ [DB] 请求异常: {e}")
+        return None
+
+
+def local_db_connect():
+    """连接本地账号数据库，并确保表结构存在。"""
+    conn = sqlite3.connect(rt('LOCAL_ACCOUNT_DB', LOCAL_ACCOUNT_DB), timeout=10.0)
+    try:
+        conn.execute('PRAGMA journal_mode=WAL')
+        conn.execute('PRAGMA busy_timeout=5000')
+    except sqlite3.Error:
+        pass
+    conn.row_factory = sqlite3.Row
+    conn.execute('PRAGMA foreign_keys = ON')
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY,
+            username TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+    ''')
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS user_data (
+            user_id TEXT PRIMARY KEY,
+            data TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    ''')
+    user_columns = {
+        row['name'] for row in conn.execute('PRAGMA table_info(users)').fetchall()
+    }
+    if 'recovery_hash' not in user_columns:
+        conn.execute('ALTER TABLE users ADD COLUMN recovery_hash TEXT')
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS intake_records (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            record_date TEXT NOT NULL,
+            record_time TEXT NOT NULL,
+            meal_type TEXT NOT NULL DEFAULT 'snack',
+            vegetables REAL NOT NULL DEFAULT 0,
+            fruits REAL NOT NULL DEFAULT 0,
+            meat REAL NOT NULL DEFAULT 0,
+            eggs REAL NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT 'manual',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    ''')
+    conn.execute('''
+        CREATE INDEX IF NOT EXISTS idx_intake_records_user_date
+        ON intake_records(user_id, record_date)
+    ''')
+    conn.commit()
+    return conn
+
+
+def local_get_user_by_username(username):
+    """从本地 SQLite 账号库读取用户。"""
+    if not is_local_auth_enabled():
+        return None
+    conn = None
+    try:
+        conn = local_db_connect()
+        row = conn.execute(
+            'SELECT id, username, password_hash, recovery_hash FROM users WHERE username = ?',
+            (username,)
+        ).fetchone()
+        return dict(row) if row else None
+    except Exception as e:
+        log_warn('%s', f"⚠️ [LocalDB] 查询用户失败: {e}")
+        return None
+    finally:
+        if conn:
+            conn.close()
+
+
+def local_create_user(username, password_hash, recovery_hash=None):
+    """在本地 SQLite 账号库创建用户。"""
+    if not is_local_auth_enabled():
+        return None
+    user = {
+        'id': str(uuid.uuid4()),
+        'username': username,
+        'password_hash': password_hash,
+        'recovery_hash': recovery_hash
+    }
+    conn = None
+    try:
+        conn = local_db_connect()
+        conn.execute(
+            '''INSERT INTO users
+               (id, username, password_hash, recovery_hash, created_at)
+               VALUES (?, ?, ?, ?, ?)''',
+            (user['id'], user['username'], user['password_hash'],
+             user['recovery_hash'], now_china().isoformat())
+        )
+        conn.commit()
+        return user
+    except sqlite3.IntegrityError:
+        return {'error': 'exists'}
+    except Exception as e:
+        log_warn('%s', f"⚠️ [LocalDB] 创建用户失败: {e}")
+        return None
+    finally:
+        if conn:
+            conn.close()
+
+
+def local_load_user_data(user_id):
+    """读取本地账号专属数据。"""
+    if not is_local_auth_enabled():
+        return None
+    conn = None
+    try:
+        conn = local_db_connect()
+        row = conn.execute('SELECT data FROM user_data WHERE user_id = ?', (user_id,)).fetchone()
+        if not row:
+            return None
+        stored = json.loads(row['data'])
+        data = default_user_data()
+        if isinstance(stored, dict):
+            data.update(stored)
+        return data
+    except Exception as e:
+        log_warn('%s', f"⚠️ [LocalDB] 读取用户数据失败: {e}")
+        return None
+    finally:
+        if conn:
+            conn.close()
+
+
+def local_save_user_data(user_id, data):
+    """写入本地账号专属数据。"""
+    if not is_local_auth_enabled():
+        return False
+    conn = None
+    try:
+        profile = dict(data) if isinstance(data, dict) else {}
+        # 每餐记录已拆分到 intake_records，用户概览 JSON 不再重复存放。
+        profile.pop('daily_intake_records', None)
+        conn = local_db_connect()
+        conn.execute(
+            '''
+            INSERT INTO user_data (user_id, data, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                data = excluded.data,
+                updated_at = excluded.updated_at
+            ''',
+            (user_id, json.dumps(profile, ensure_ascii=False), now_china().isoformat())
+        )
+        conn.commit()
+        return True
+    except Exception as e:
+        log_warn('%s', f"⚠️ [LocalDB] 保存用户数据失败: {e}")
+        return False
+    finally:
+        if conn:
+            conn.close()
+
+
+VALID_MEAL_TYPES = {'breakfast', 'lunch', 'dinner', 'snack'}
+
+
+def validate_intake_values(data, defaults=None):
+    """Return finite, non-negative gram values for all tracked food groups."""
+    defaults = defaults or {}
+    validated = {}
+    for field in ('vegetables', 'fruits', 'meat', 'eggs'):
+        value = data.get(field, defaults.get(field, 0))
+        if isinstance(value, bool):
+            raise ValueError('摄入量必须是 0 到 100000 克之间的数字')
+        number = float(value)
+        if not 0 <= number <= 100000:
+            raise ValueError('摄入量必须是 0 到 100000 克之间的数字')
+        amount = round(number, 1)
+        validated[field] = int(amount) if amount.is_integer() else amount
+    return validated
+
+
+def intake_date_bounds():
+    """返回滚动 7 天的最早日期和今日。"""
+    today = now_china().date()
+    return today - timedelta(days=6), today
+
+
+def infer_meal_type(record_time):
+    """为升级前的旧记录按时间补全餐次标签。"""
+    try:
+        hour = int(str(record_time or '12:00').split(':', 1)[0])
+    except (TypeError, ValueError):
+        hour = 12
+    if hour < 10:
+        return 'breakfast'
+    if hour < 15:
+        return 'lunch'
+    if hour < 21:
+        return 'dinner'
+    return 'snack'
+
+
+def normalize_intake_record(record, user_id='', position=0):
+    """清洗并补全单条摄入记录，保证旧数据可自动迁移。"""
+    if not isinstance(record, dict):
+        return None
+    record_date = str(record.get('date') or record.get('record_date') or '')[:10]
+    record_time = str(record.get('time') or record.get('record_time') or '00:00')[:5]
+    meal_type = str(record.get('meal_type') or infer_meal_type(record_time))
+    if meal_type not in VALID_MEAL_TYPES:
+        meal_type = infer_meal_type(record_time)
+    seed = '|'.join([
+        user_id, record_date, record_time, str(position),
+        str(record.get('vegetables', 0)), str(record.get('fruits', 0)),
+        str(record.get('meat', 0)), str(record.get('eggs', 0))
+    ])
+    record_id = str(record.get('id') or uuid.uuid5(uuid.NAMESPACE_URL, seed))
+
+    clean = {
+        'id': record_id,
+        'date': record_date,
+        'time': record_time,
+        'meal_type': meal_type,
+        'source': str(record.get('source') or 'manual')[:24]
+    }
+    for field in ('vegetables', 'fruits', 'meat', 'eggs'):
+        try:
+            amount = round(max(0, min(float(record.get(field, 0)), 100000)), 1)
+            clean[field] = int(amount) if amount.is_integer() else amount
+        except (TypeError, ValueError):
+            clean[field] = 0
+    return clean
+
+
+def local_load_intake_records(user_id):
+    """从独立摄入表读取当前账号近 7 天记录。"""
+    conn = None
+    try:
+        start, today = intake_date_bounds()
+        conn = local_db_connect()
+        conn.execute(
+            'DELETE FROM intake_records WHERE user_id = ? AND (record_date < ? OR record_date > ?)',
+            (user_id, start.isoformat(), today.isoformat())
+        )
+        rows = conn.execute(
+            '''SELECT id, record_date, record_time, meal_type, vegetables,
+                      fruits, meat, eggs, source
+               FROM intake_records
+               WHERE user_id = ?
+               ORDER BY record_date, record_time, created_at''',
+            (user_id,)
+        ).fetchall()
+        conn.commit()
+        return [{
+            'id': row['id'], 'date': row['record_date'], 'time': row['record_time'],
+            'meal_type': row['meal_type'], 'vegetables': row['vegetables'],
+            'fruits': row['fruits'], 'meat': row['meat'], 'eggs': row['eggs'],
+            'source': row['source']
+        } for row in rows]
+    except Exception as exc:
+        log_warn('%s', f'⚠️ [LocalDB] 读取摄入记录失败: {exc}')
+        return None
+    finally:
+        if conn:
+            conn.close()
+
+
+def local_replace_intake_records(user_id, records):
+    """将近 7 天记录同步到独立数据表。"""
+    conn = None
+    try:
+        now = now_china().isoformat()
+        conn = local_db_connect()
+        conn.execute('DELETE FROM intake_records WHERE user_id = ?', (user_id,))
+        for position, raw in enumerate(records or []):
+            record = normalize_intake_record(raw, user_id, position)
+            if not record:
+                continue
+            conn.execute(
+                '''INSERT INTO intake_records
+                   (id, user_id, record_date, record_time, meal_type, vegetables,
+                    fruits, meat, eggs, source, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+                (record['id'], user_id, record['date'], record['time'],
+                 record['meal_type'], record['vegetables'], record['fruits'],
+                 record['meat'], record['eggs'], record['source'], now, now)
+            )
+        conn.commit()
+        return True
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        log_warn('%s', f'⚠️ [LocalDB] 同步摄入记录失败: {exc}')
+        return False
+    finally:
+        if conn:
+            conn.close()
+
+
+def local_update_credentials(user_id, password_hash=None, recovery_hash=None):
+    """更新本地账号密码或恢复码哈希。"""
+    updates, values = [], []
+    if password_hash is not None:
+        updates.append('password_hash = ?')
+        values.append(password_hash)
+    if recovery_hash is not None:
+        updates.append('recovery_hash = ?')
+        values.append(recovery_hash)
+    if not updates:
+        return True
+    conn = None
+    try:
+        conn = local_db_connect()
+        values.append(user_id)
+        conn.execute(f"UPDATE users SET {', '.join(updates)} WHERE id = ?", values)
+        conn.commit()
+        return True
+    except Exception as exc:
+        log_warn('%s', f'⚠️ [LocalDB] 更新账号凭证失败: {exc}')
+        return False
+    finally:
+        if conn:
+            conn.close()
+
+
+def local_ensure_user_data_row(user_id, username):
+    """确保本地账号有一行数据。"""
+    if local_load_user_data(user_id) is not None:
+        return True
+    return local_save_user_data(user_id, build_initial_user_data(username))
+
+
+def get_current_user():
+    """获取当前登录用户（来自签名会话 Cookie）"""
+    user_id = session.get('user_id')
+    if not user_id:
+        return None
+    return {'id': user_id, 'username': session.get('username', '')}
+
+
+def get_current_auth_backend():
+    """当前会话使用的账号后端：supabase 或 local。"""
+    return session.get('auth_backend') or ('supabase' if is_db_configured() else 'local')
+
+
+def default_user_data():
+    """新账号的默认数据结构"""
+    return {
+        'nickname': '',
+        'waste_reduced': 0,
+        'water_saved': 0,
+        'co2_reduced': 0,
+        'population_group': 'adults',
+        'daily_intake_records': [],
+        'fridge_inventory': [],
+        'generation_count': 0,
+        'generation_date': '',
+        'shopping_preferences': {
+            'province': '',
+            'city': '',
+            'price_samples': []
+        }
+    }
+
+
+def sanitize_persisted_user_data(data):
+    """只持久化应用需要跨设备保留的数据，聊天记录不入库。"""
+    clean = default_user_data()
+    if isinstance(data, dict):
+        for key in clean:
+            if key in data:
+                clean[key] = data[key]
+
+    # 摄入记录使用滚动 7 天窗口：今天及之前 6 天保留，第 8 天起自动删除。
+    today = now_china().date()
+    allowed_dates = {
+        (today - timedelta(days=i)).isoformat()
+        for i in range(7)
+    }
+    records = clean.get('daily_intake_records') or []
+    if isinstance(records, list):
+        normalized_records = []
+        for position, record in enumerate(records):
+            normalized = normalize_intake_record(record, position=position)
+            if normalized and normalized.get('date') in allowed_dates:
+                normalized_records.append(normalized)
+        clean['daily_intake_records'] = normalized_records
+    else:
+        clean['daily_intake_records'] = []
+
+    # 三餐进度只属于当天，避免昨天的餐次让今天第一餐误触发评估。
+    today_iso = today.isoformat()
+    try:
+        generation_count = int(clean.get('generation_count', 0))
+    except (TypeError, ValueError):
+        generation_count = 0
+    if clean.get('generation_date') != today_iso:
+        generation_count = 0
+    clean['generation_count'] = min(3, max(0, generation_count))
+    clean['generation_date'] = today_iso
+
+    preferences = clean.get('shopping_preferences')
+    if not isinstance(preferences, dict):
+        preferences = {}
+    samples = preferences.get('price_samples')
+    if not isinstance(samples, list):
+        samples = []
+    clean['shopping_preferences'] = {
+        'province': str(preferences.get('province') or '')[:30],
+        'city': str(preferences.get('city') or '')[:30],
+        'price_samples': [s for s in samples[-20:] if isinstance(s, dict)]
+    }
+
+    return clean
+
+
+def build_initial_user_data(username):
+    """为新账号生成干净的初始数据，避免继承游客或其他账号的记录。"""
+    initial_data = default_user_data()
+    initial_data['nickname'] = username
+    return sanitize_persisted_user_data(initial_data)
+
+
+def ensure_user_data_row(user_id, username):
+    """确保登录用户有一行云端数据，避免旧账号登录后没有可加载的数据。"""
+    if get_current_auth_backend() == 'local':
+        return local_ensure_user_data_row(user_id, username)
+
+    rows = _rt_db_request('GET', 'user_data',
+                      params={'user_id': f'eq.{user_id}', 'select': 'user_id'})
+    if rows is None:
+        return False
+    if rows:
+        return True
+
+    created = _rt_db_request('POST', 'user_data',
+                         json_body=[{'user_id': user_id,
+                                     'data': build_initial_user_data(username),
+                                     'updated_at': now_china().isoformat()}],
+                         extra_headers={'Prefer': 'resolution=merge-duplicates'})
+    return created is not None
+
+
+def cloud_load_intake_records(user_id):
+    """读取 Supabase 独立摄入表；表未部署时返回 None 以便兼容旧 JSON。"""
+    start, today = intake_date_bounds()
+    rows = _rt_db_request('GET', 'intake_records', params={
+        'user_id': f'eq.{user_id}',
+        'record_date': f'gte.{start.isoformat()}',
+        'select': ('id,record_date,record_time,meal_type,vegetables,fruits,'
+                   'meat,eggs,source'),
+        'order': 'record_date.asc,record_time.asc,created_at.asc'
+    })
+    if rows is None:
+        return None
+    records = []
+    for position, row in enumerate(rows):
+        record = normalize_intake_record(row, user_id, position)
+        if record and start.isoformat() <= record['date'] <= today.isoformat():
+            records.append(record)
+    return records
+
+
+def cloud_replace_intake_records(user_id, records):
+    """把当前用户的滚动 7 天记录写入 Supabase 独立表。"""
+    now = now_china().isoformat()
+    payload = []
+    for position, raw in enumerate(records or []):
+        record = normalize_intake_record(raw, user_id, position)
+        if not record:
+            continue
+        payload.append({
+            'id': record['id'], 'user_id': user_id,
+            'record_date': record['date'], 'record_time': record['time'],
+            'meal_type': record['meal_type'], 'vegetables': record['vegetables'],
+            'fruits': record['fruits'], 'meat': record['meat'],
+            'eggs': record['eggs'], 'source': record['source'],
+            'created_at': now, 'updated_at': now
+        })
+    if payload:
+        written = _rt_db_request(
+            'POST', 'intake_records', json_body=payload,
+            extra_headers={'Prefer': 'resolution=merge-duplicates'}
+        )
+        if written is None:
+            return False
+        ids = ','.join(row['id'] for row in payload)
+        deleted = _rt_db_request('DELETE', 'intake_records', params={
+            'user_id': f'eq.{user_id}', 'id': f'not.in.({ids})'
+        })
+    else:
+        deleted = _rt_db_request('DELETE', 'intake_records', params={
+            'user_id': f'eq.{user_id}'
+        })
+    return deleted is not None
+
+
+def compact_user_storage(user_id, backend):
+    """在退出前清理第 8 天及更早的记录，已保存数据不会随会话丢失。"""
+    if not user_id:
+        return
+    start, today = intake_date_bounds()
+    if backend == 'local':
+        conn = local_db_connect()
+        try:
+            conn.execute(
+                'DELETE FROM intake_records WHERE user_id = ? AND (record_date < ? OR record_date > ?)',
+                (user_id, start.isoformat(), today.isoformat())
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return
+    if backend == 'supabase' and is_db_configured():
+        _rt_db_request('DELETE', 'intake_records', params={
+            'user_id': f'eq.{user_id}', 'record_date': f'lt.{start.isoformat()}'
+        })
+        _rt_db_request('DELETE', 'intake_records', params={
+            'user_id': f'eq.{user_id}', 'record_date': f'gt.{today.isoformat()}'
+        })
+
+# ====================== 数据持久化（已登录 → 云端按账号隔离；游客 → 本地/内存） ======================
+def load_data():
+    """加载数据"""
+    # ① 已登录 → 从该账号对应后端加载专属数据
+    user = get_current_user()
+    if user and get_current_auth_backend() == 'local':
+        data = local_load_user_data(user['id'])
+        if data is not None:
+            legacy_records = data.get('daily_intake_records') or []
+            table_records = local_load_intake_records(user['id'])
+            if table_records is not None:
+                if not table_records and legacy_records:
+                    local_replace_intake_records(user['id'], legacy_records)
+                    table_records = local_load_intake_records(user['id']) or []
+                data['daily_intake_records'] = table_records
+            clean = sanitize_persisted_user_data(data)
+            if clean != data or legacy_records:
+                local_save_user_data(user['id'], clean)
+            return clean
+        log_warn('%s', '⚠️ [LocalDB] 读取账号数据失败，降级为本地游客数据')
+    if user and is_db_configured():
+        rows = _rt_db_request('GET', 'user_data',
+                          params={'user_id': f"eq.{user['id']}", 'select': 'data'})
+        if rows is not None:
+            stored = rows[0].get('data') if rows and isinstance(rows[0], dict) else {}
+            data = default_user_data()
+            if isinstance(stored, dict):
+                data.update(stored)
+            legacy_records = data.get('daily_intake_records') or []
+            table_records = cloud_load_intake_records(user['id'])
+            if table_records is not None:
+                if not table_records and legacy_records:
+                    if cloud_replace_intake_records(user['id'], legacy_records):
+                        table_records = cloud_load_intake_records(user['id']) or []
+                data['daily_intake_records'] = table_records
+            clean = sanitize_persisted_user_data(data)
+            if clean != data or (table_records is not None and legacy_records):
+                profile = dict(clean)
+                if table_records is not None:
+                    profile.pop('daily_intake_records', None)
+                _rt_db_request('POST', 'user_data', json_body=[{
+                    'user_id': user['id'],
+                    'data': profile,
+                    'updated_at': now_china().isoformat()
+                }], extra_headers={'Prefer': 'resolution=merge-duplicates'})
+            return clean
+        # 数据库请求失败 → 降级为游客模式，保证应用可用
+        log_warn('%s', '⚠️ [DB] 读取账号数据失败，降级为本地数据')
+    # ② 游客模式（原有逻辑）
+    # Vercel 环境使用内存存储（只读文件系统）
+    if os.getenv('VERCEL'):
+        clean = sanitize_persisted_user_data(
+            getattr(load_data, '_memory_data', default_user_data())
+        )
+        load_data._memory_data = clean
+        return clean
+
+    # 本地环境使用文件存储
+    if os.path.exists('fgai_local_data.json'):
+        try:
+            with open('fgai_local_data.json', encoding='utf-8') as f:
+                raw = json.load(f)
+            clean = sanitize_persisted_user_data(raw)
+            if clean != raw:
+                with open('fgai_local_data.json', 'w', encoding='utf-8') as f:
+                    json.dump(clean, f, ensure_ascii=False, indent=2)
+            return clean
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+    return default_user_data()
+
+def save_data(data):
+    """保存数据；返回是否已写入当前账号的持久化存储。"""
+    data = sanitize_persisted_user_data(data)
+
+    # ① 已登录 → 写入该账号对应后端
+    user = get_current_user()
+    if user and get_current_auth_backend() == 'local':
+        records_ok = local_replace_intake_records(
+            user['id'], data.get('daily_intake_records', [])
+        )
+        if records_ok and local_save_user_data(user['id'], data):
+            return True
+        log_warn('%s', '⚠️ [LocalDB] 保存账号数据失败，降级为本地游客保存')
+        account_save_failed = True
+    elif user and is_db_configured():
+        profile = dict(data)
+        if cloud_replace_intake_records(user['id'], data.get('daily_intake_records', [])):
+            profile.pop('daily_intake_records', None)
+        payload = {
+            'user_id': user['id'],
+            'data': profile,
+            'updated_at': now_china().isoformat()
+        }
+        result = _rt_db_request('POST', 'user_data', json_body=[payload],
+                            extra_headers={'Prefer': 'resolution=merge-duplicates'})
+        if result is not None:
+            return True
+        log_warn('%s', '⚠️ [DB] 保存账号数据失败，降级为本地保存')
+        account_save_failed = True
+    else:
+        account_save_failed = False
+
+    # ② 游客模式（原有逻辑）
+    # Vercel 环境使用内存存储（只读文件系统）
+    if os.getenv('VERCEL'):
+        load_data._memory_data = data
+        return not account_save_failed
+
+    # 本地环境使用文件存储
+    try:
+        with open('fgai_local_data.json', 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        return not account_save_failed
+    except Exception as e:
+        log_warn('%s', f"⚠️ 保存数据失败: {e}")
+        return False
+
+
+
+USERNAME_RE = re.compile(r'^[\w\u4e00-\u9fff]{2,24}$')
+
+
+def auth_attempt_key(username):
+    return f"{request.remote_addr or 'local'}:{username.strip().lower()}"
+
+
+def get_auth_lock_remaining(username):
+    """返回账号当前剩余锁定秒数。"""
+    key = auth_attempt_key(username)
+    now = now_china()
+    with _auth_failures_lock:
+        state = _auth_failures.get(key)
+        if not state:
+            return 0
+        locked_until = state.get('locked_until')
+        if locked_until and locked_until > now:
+            return max(1, int((locked_until - now).total_seconds()))
+        if locked_until or now - state.get('first_at', now) > AUTH_FAILURE_WINDOW:
+            _auth_failures.pop(key, None)
+        return 0
+
+
+def record_auth_failure(username):
+    """记录失败尝试，15 分钟内 5 次失败后锁定 15 分钟。"""
+    key = auth_attempt_key(username)
+    now = now_china()
+    with _auth_failures_lock:
+        state = _auth_failures.get(key)
+        if not state or now - state.get('first_at', now) > AUTH_FAILURE_WINDOW:
+            state = {'count': 0, 'first_at': now, 'locked_until': None}
+        state['count'] += 1
+        if state['count'] >= AUTH_MAX_FAILURES:
+            state['locked_until'] = now + AUTH_LOCK_DURATION
+        _auth_failures[key] = state
+        return state['count'], state.get('locked_until')
+
+
+def clear_auth_failures(username):
+    with _auth_failures_lock:
+        _auth_failures.pop(auth_attempt_key(username), None)
+
+
+def generate_recovery_code():
+    """生成仅向用户展示一次的账号恢复码。"""
+    return secrets.token_hex(6).upper()
+
+
+def update_user_credentials(user, backend, password_hash=None, recovery_hash=None):
+    if backend == 'local':
+        return local_update_credentials(user['id'], password_hash, recovery_hash)
+    update = {}
+    if password_hash is not None:
+        update['password_hash'] = password_hash
+    if recovery_hash is not None:
+        update['recovery_hash'] = recovery_hash
+    if not update:
+        return True
+    return _rt_db_request('PATCH', 'users', params={'id': f"eq.{user['id']}"},
+                      json_body=update) is not None
+
+
+
+def annotate_fridge_expiry(inventory: list, today: date | None = None) -> list:
+    """为冰箱食材附加保质期倒计时天数与预警等级（不破坏原字段结构）。"""
+    ref_today = today or now_china().date()
+    annotated = []
+    for raw in inventory or []:
+        if not isinstance(raw, dict):
+            continue
+        item = dict(raw)
+        expiry_str = str(item.get('expiry_date') or '').strip()
+        days_left = None
+        status = 'unknown'
+        if expiry_str:
+            try:
+                exp_date = date.fromisoformat(expiry_str[:10])
+                days_left = (exp_date - ref_today).days
+                if days_left < 0:
+                    status = 'expired'
+                elif days_left <= 2:
+                    status = 'urgent'
+                elif days_left <= 5:
+                    status = 'soon'
+                else:
+                    status = 'fresh'
+            except ValueError:
+                days_left = None
+                status = 'unknown'
+        item['days_left'] = days_left
+        item['expiry_status'] = status
+        annotated.append(item)
+    return annotated
+
+
+def summarize_fridge_expiry(inventory: list) -> dict:
+    """汇总冰箱临期提醒统计。"""
+    items = annotate_fridge_expiry(inventory)
+    expired = [it for it in items if it.get('expiry_status') == 'expired']
+    urgent = [it for it in items if it.get('expiry_status') == 'urgent']
+    soon = [it for it in items if it.get('expiry_status') == 'soon']
+    return {
+        'total': len(items),
+        'expired_count': len(expired),
+        'urgent_count': len(urgent),
+        'soon_count': len(soon),
+        'expiring_names': [it.get('name', '') for it in (expired + urgent + soon) if it.get('name')],
+    }
+
+
+__all__ = [
+    'USERNAME_RE',
+    'VALID_MEAL_TYPES',
+    'annotate_fridge_expiry',
+    'auth_attempt_key',
+    'build_initial_user_data',
+    'build_supabase_headers',
+    'clear_auth_failures',
+    'cloud_load_intake_records',
+    'cloud_replace_intake_records',
+    'compact_user_storage',
+    'db_request',
+    'default_user_data',
+    'ensure_user_data_row',
+    'generate_recovery_code',
+    'get_auth_lock_remaining',
+    'get_current_auth_backend',
+    'get_current_user',
+    'infer_meal_type',
+    'intake_date_bounds',
+    'is_auth_enabled',
+    'is_db_configured',
+    'is_local_auth_enabled',
+    'load_data',
+    'local_create_user',
+    'local_db_connect',
+    'local_ensure_user_data_row',
+    'local_get_user_by_username',
+    'local_load_intake_records',
+    'local_load_user_data',
+    'local_replace_intake_records',
+    'local_save_user_data',
+    'local_update_credentials',
+    'normalize_intake_record',
+    'record_auth_failure',
+    'sanitize_persisted_user_data',
+    'save_data',
+    'summarize_fridge_expiry',
+    'update_user_credentials',
+    'validate_intake_values',
+]

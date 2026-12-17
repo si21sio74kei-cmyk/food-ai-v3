@@ -6,11 +6,22 @@ __pycache__/
 .Python
 build/
 develop-eggs/
-*.egg-info/
 dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
 *.egg
 
 # Virtual Environment
+.venv/
 venv/
 env/
 ENV/

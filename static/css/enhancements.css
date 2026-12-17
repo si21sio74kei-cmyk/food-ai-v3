@@ -1,0 +1,122 @@
+/* FoodGuardian AI — 深色主题 + 增强组件（无 !important 暴力覆盖）
+   --------------------------------------------------------------------------
+   深色主题通过覆盖 :root 的语义变量实现。main.css 中组件样式引用变量，
+   因此这里无需逐条 !important 覆盖。仅少数刻意固定的颜色（统计卡深色底、
+   状态徽章浅色底等）需要单独反色。 */
+
+/* ============================ 深色主题变量 ============================ */
+[data-theme="dark"] {
+    --primary:          #8DB580;
+    --primary-light:    #A5C899;
+    --primary-strong:   #7BA66E;
+    --primary-soft:     rgba(141, 181, 128, 0.12);
+
+    --secondary:        #D4A574;
+    --secondary-light:  #E2BE96;
+    --accent:           #D4A574;
+
+    --bg:               #121813;
+    --bg-grid-line:     rgba(212, 165, 116, 0.04);
+    --card-bg:          #1B231C;
+    --card-bg-warm:     #1B231C;
+    --card-bg-muted:    #171F18;
+    --surface-hover:    #232D24;
+
+    --border:           rgba(212, 165, 116, 0.18);
+    --border-strong:    rgba(212, 165, 116, 0.30);
+    --border-focus:     rgba(141, 181, 128, 0.50);
+
+    --text-primary:     #F2EFEA;
+    --text-secondary:   #C5C0B6;
+    --text-muted:       #9A958B;
+    --text-invert:      #121813;
+    --text-on-brand:    #F7F5F0;
+
+    --danger:  #F07167;
+    --success: #66B57D;
+    --warning: #E9B949;
+    --info:    #7CB0D9;
+
+    --shadow-sm:    0 1px 3px rgba(0, 0, 0, 0.35);
+    --shadow:       0 1px 3px rgba(0, 0, 0, 0.35), 0 6px 20px rgba(0, 0, 0, 0.28);
+    --shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.42), 0 10px 28px rgba(0, 0, 0, 0.36);
+    --shadow-lg:    0 20px 60px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="dark"] body {
+    background:
+        linear-gradient(rgba(212, 165, 116, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(212, 165, 116, 0.04) 1px, transparent 1px),
+        var(--bg);
+    background-size: 28px 28px;
+    background-attachment: fixed;
+}
+
+/* —— 统计卡片：深色模式下改用偏亮的森林色系（浅色模式是深色底）—— */
+[data-theme="dark"] .stat-card { background: #2A352B; }
+[data-theme="dark"] .stat-card:nth-child(2) { background: #4A5548; }
+[data-theme="dark"] .stat-card:nth-child(3) { background: #6B5A43; }
+
+/* —— 输入/表格控件底色 —— */
+[data-theme="dark"] .input-field,
+[data-theme="dark"] textarea.input-field,
+[data-theme="dark"] select.input-field {
+    background: #141B15;
+    color: var(--text-primary);
+    border-color: rgba(212, 165, 116, 0.26);
+}
+
+[data-theme="dark"] .input-field::placeholder {
+    color: #8E8A80;
+}
+
+[data-theme="dark"] .intake-table select,
+[data-theme="dark"] .intake-table input {
+    background: #141B15;
+    border-color: rgba(212, 165, 116, 0.26);
+}
+
+/* —— 滑块轨道 —— */
+[data-theme="dark"] .slider {
+    background: #3A4238;
+}
+
+/* —— 状态徽章 / 保质期徽章反色 —— */
+[data-theme="dark"] .fg-ring-status.status-good { background: rgba(102, 181, 125, 0.16); color: #8CE0A2; }
+[data-theme="dark"] .fg-ring-status.status-low  { background: rgba(233, 185, 73, 0.16); color: #F2CC6F; }
+[data-theme="dark"] .fg-ring-status.status-high { background: rgba(240, 113, 103, 0.16); color: #F59E96; }
+
+[data-theme="dark"] .expiry-badge--expired { background: rgba(240, 113, 103, 0.20); color: #FCA5A5; }
+[data-theme="dark"] .expiry-badge--urgent  { background: rgba(243, 156, 18, 0.20); color: #FDBA74; }
+[data-theme="dark"] .expiry-badge--soon    { background: rgba(233, 185, 73, 0.20); color: #FDE047; }
+[data-theme="dark"] .expiry-badge--fresh   { background: rgba(102, 181, 125, 0.20); color: #86EFAC; }
+[data-theme="dark"] .expiry-badge--unknown { background: rgba(128, 128, 128, 0.20); color: var(--text-secondary); }
+
+/* —— 冰箱临期横幅 —— */
+[data-theme="dark"] .fridge-alert-banner {
+    background: #2C1918;
+    border-color: rgba(240, 113, 103, 0.45);
+    color: #FFD9D5;
+}
+
+[data-theme="dark"] .fridge-alert-banner .toolbar-chip-btn {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: var(--text-invert);
+}
+
+/* —— 启动遮罩 / 加载背景 —— */
+[data-theme="dark"] #app-loading {
+    background: #121813 !important;
+}
+
+/* —— 聊天消息区（若存在）—— */
+[data-theme="dark"] #chat-messages {
+    background: #141B15;
+    border-color: rgba(212, 165, 116, 0.18);
+}
+
+/* —— 表格悬停 —— */
+[data-theme="dark"] tr:hover {
+    background: rgba(212, 165, 116, 0.06);
+}

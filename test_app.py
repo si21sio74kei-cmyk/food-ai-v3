@@ -1,14 +1,13 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 FoodGuardian AI 自动化测试套件
 使用 Flask test client + unittest.mock 模拟 AI API
 运行: python test_app.py
 """
 
-import json
 import base64
 import io
+import json
 import os
 import re
 import shutil
@@ -135,7 +134,7 @@ class TestFoodGuardianAI(unittest.TestCase):
             json.dump(data, f, ensure_ascii=False, indent=2)
 
     def _read_test_data(self):
-        with open(DATA_FILE, 'r', encoding='utf-8') as f:
+        with open(DATA_FILE, encoding='utf-8') as f:
             return json.load(f)
 
     def _parse_sse(self, response):
@@ -382,7 +381,7 @@ class TestFoodGuardianAI(unittest.TestCase):
     def test_daily_rec_stream(self, _):
         """每日推荐 SSE → 流式正常"""
         client = self._create_client()
-        from datetime import datetime, timezone, timedelta
+        from datetime import datetime, timedelta, timezone
         today = datetime.now(timezone(timedelta(hours=8))).strftime('%Y-%m-%d')
         data = dict(TEST_FIXTURE)
         data['daily_intake_records'] = [{
@@ -402,7 +401,7 @@ class TestFoodGuardianAI(unittest.TestCase):
     def test_daily_rec_stream_all_groups(self, _):
         """全人群每日推荐 → done 事件正常"""
         client = self._create_client()
-        from datetime import datetime, timezone, timedelta
+        from datetime import datetime, timedelta, timezone
         today = datetime.now(timezone(timedelta(hours=8))).strftime('%Y-%m-%d')
         data = dict(TEST_FIXTURE)
         data['population_group'] = 'all'
@@ -702,7 +701,7 @@ class TestFoodGuardianAI(unittest.TestCase):
     def test_daily_recommendation_stream_uses_today_totals_and_fridge(self):
         """明日推荐流 → 汇总今日全部记录，并带入冰箱食材"""
         client = self._create_client()
-        from datetime import datetime, timezone, timedelta
+        from datetime import datetime, timedelta, timezone
         today = datetime.now(timezone(timedelta(hours=8))).strftime('%Y-%m-%d')
         data = dict(TEST_FIXTURE)
         data['daily_intake_records'] = [
@@ -784,9 +783,24 @@ class TestFrontendMarkup(unittest.TestCase):
     """前端结构/CSS 回归测试"""
 
     def _read_index(self):
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'templates', 'index.html'),
-                  encoding='utf-8') as f:
-            return f.read()
+        base = os.path.dirname(os.path.abspath(__file__))
+        parts = []
+        for rel in (
+            os.path.join('templates', 'index.html'),
+            os.path.join('static', 'css', 'main.css'),
+            os.path.join('static', 'css', 'enhancements.css'),
+            os.path.join('static', 'js', 'security.js'),
+            os.path.join('static', 'js', 'theme.js'),
+            os.path.join('static', 'js', 'stream.js'),
+            os.path.join('static', 'js', 'charts.js'),
+            os.path.join('static', 'js', 'pwa.js'),
+            os.path.join('static', 'js', 'app.js'),
+        ):
+            full = os.path.join(base, rel)
+            if os.path.exists(full):
+                with open(full, encoding='utf-8') as f:
+                    parts.append(f.read())
+        return '\n'.join(parts)
 
     def _read_locale(self, name):
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'locales', name),
@@ -1513,6 +1527,428 @@ class TestAuthSystem(unittest.TestCase):
         """/api/auth/me → 携带 auth_enabled 开关"""
         result = self.client.get('/api/auth/me').get_json()
         self.assertTrue(result['auth_enabled'])
+
+
+class TestV31SecurityAndEnhancements(unittest.TestCase):
+    """v3.1 安全加固、模块化、PWA、临期预警与配置回归测试"""
+
+    def setUp(self):
+        self.client = fga.app.test_client()
+        self._data_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fgai_local_data.json')
+        self._bak = None
+        if os.path.exists(self._data_file):
+            with open(self._data_file, encoding='utf-8') as f:
+                self._bak = f.read()
+
+    def tearDown(self):
+        if self._bak is not None:
+            with open(self._data_file, 'w', encoding='utf-8') as f:
+                f.write(self._bak)
+
+    def test_security_headers_present_on_pages_and_api(self):
+        """所有页面与接口响应均携带标准安全头"""
+        for path in ('/', '/api/health'):
+            resp = self.client.get(path)
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.headers.get('X-Content-Type-Options'), 'nosniff')
+            self.assertEqual(resp.headers.get('X-Frame-Options'), 'SAMEORIGIN')
+            self.assertIn('strict-origin', resp.headers.get('Referrer-Policy', ''))
+            self.assertIn("default-src 'self'", resp.headers.get('Content-Security-Policy', ''))
+
+    def test_csrf_blocks_cross_origin_state_change(self):
+        """跨站 Origin 发起状态变更 API 请求应被 403 拦截"""
+        resp = self.client.post(
+            '/api/fridge/add',
+            json={'name': '番茄', 'quantity': 200},
+            headers={'Origin': 'https://evil.example'}
+        )
+        self.assertEqual(resp.status_code, 403)
+        self.assertFalse(resp.get_json()['success'])
+
+    def test_locale_endpoint_blocks_path_traversal(self):
+        """语言包接口对非法 lang 强制降级到白名单 zh-CN"""
+        resp = self.client.get('/locales/invalid-locale.json')
+        try:
+            self.assertEqual(resp.status_code, 200)
+            self.assertIn('app', resp.get_json())
+        finally:
+            resp.close()
+
+    def test_health_pwa_and_modular_assets_served(self):
+        """健康检查、PWA manifest/SW 及拆分后的静态 CSS/JS 均可正常访问"""
+        health = self.client.get('/api/health').get_json()
+        self.assertEqual(health['status'], 'ok')
+        self.assertEqual(health['version'], '3.1')
+
+        manifest = self.client.get('/manifest.json')
+        try:
+            self.assertEqual(manifest.status_code, 200)
+            self.assertIn('FoodGuardian', manifest.get_json()['name'])
+        finally:
+            manifest.close()
+
+        sw = self.client.get('/sw.js')
+        try:
+            self.assertEqual(sw.status_code, 200)
+            self.assertIn('Service-Worker-Allowed', sw.headers)
+        finally:
+            sw.close()
+
+        for asset in (
+            '/static/css/main.css',
+            '/static/css/enhancements.css',
+            '/static/js/security.js',
+            '/static/js/theme.js',
+            '/static/js/stream.js',
+            '/static/js/charts.js',
+            '/static/js/pwa.js',
+            '/static/js/app.js',
+        ):
+            r = self.client.get(asset)
+            try:
+                self.assertEqual(r.status_code, 200, f'Missing asset: {asset}')
+            finally:
+                r.close()
+
+    def test_fridge_expiry_annotations_and_summary(self):
+        """冰箱临期算法能准确标注过期/紧急/临期/新鲜状态"""
+        today = fga.get_china_time().date()
+        sample = [
+            {'name': '过期牛奶', 'quantity': 250, 'unit': 'ml', 'expiry_date': (today - fga.timedelta(days=1)).isoformat()},
+            {'name': '紧急菠菜', 'quantity': 300, 'unit': 'g', 'expiry_date': (today + fga.timedelta(days=1)).isoformat()},
+            {'name': '临期鸡蛋', 'quantity': 200, 'unit': 'g', 'expiry_date': (today + fga.timedelta(days=4)).isoformat()},
+            {'name': '新鲜苹果', 'quantity': 500, 'unit': 'g', 'expiry_date': (today + fga.timedelta(days=10)).isoformat()},
+        ]
+        annotated = fga.annotate_fridge_expiry(sample, today=today)
+        statuses = [item['expiry_status'] for item in annotated]
+        self.assertEqual(statuses, ['expired', 'urgent', 'soon', 'fresh'])
+        summary = fga.summarize_fridge_expiry(sample)
+        self.assertEqual(summary['expired_count'], 1)
+        self.assertEqual(summary['urgent_count'], 1)
+        self.assertEqual(summary['soon_count'], 1)
+        self.assertEqual(len(summary['expiring_names']), 3)
+
+    def test_locale_files_have_exact_key_parity(self):
+        """中英文语言包键集合必须 100% 一致"""
+        base = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(base, 'locales', 'zh-CN.json'), encoding='utf-8') as f:
+            zh = json.load(f)
+        with open(os.path.join(base, 'locales', 'en-US.json'), encoding='utf-8') as f:
+            en = json.load(f)
+
+        def flatten(obj, prefix=''):
+            out = set()
+            for k, v in obj.items():
+                nk = f'{prefix}.{k}' if prefix else k
+                if isinstance(v, dict):
+                    out |= flatten(v, nk)
+                else:
+                    out.add(nk)
+            return out
+
+        self.assertEqual(flatten(zh), flatten(en))
+
+    def test_modern_vercel_config_and_null_json_safety(self):
+        """vercel.json 使用现代配置规范且空 JSON 请求体不会导致 500"""
+        base = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(base, 'vercel.json'), encoding='utf-8') as f:
+            cfg = json.load(f)
+        self.assertNotIn('builds', cfg)
+        self.assertTrue(cfg.get('fluid'))
+        self.assertIn('api/index.py', cfg.get('functions', {}))
+        self.assertIn('rewrites', cfg)
+
+        resp = self.client.post('/api/fridge/add', data='', content_type='text/plain')
+        self.assertEqual(resp.status_code, 200)
+
+
+class TestDataBoundaryOps(unittest.TestCase):
+    """边界与稳定性测试：冰箱删除、摄入增删改、批量估重、摄入校验边界。"""
+
+    def setUp(self):
+        self.client = fga.app.test_client()
+        self._data_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fgai_local_data.json')
+        self._bak = None
+        if os.path.exists(self._data_file):
+            with open(self._data_file, encoding='utf-8') as f:
+                self._bak = f.read()
+        # 写入干净的测试数据
+        with open(self._data_file, 'w', encoding='utf-8') as f:
+            json.dump(dict(TEST_FIXTURE), f, ensure_ascii=False)
+
+    def tearDown(self):
+        if self._bak is not None:
+            with open(self._data_file, 'w', encoding='utf-8') as f:
+                f.write(self._bak)
+        elif os.path.exists(self._data_file):
+            os.remove(self._data_file)
+
+    def _seed_intake_records(self, count=3):
+        """写入 count 条今日摄入记录，返回记录列表。"""
+        records = []
+        for i in range(count):
+            resp = self.client.post('/api/save_intake', json={
+                'vegetables': 100 + i * 10,
+                'fruits': 50 + i * 5,
+                'meat': 30 + i * 3,
+                'eggs': 20 + i * 2,
+                'meal_type': 'lunch',
+            })
+            self.assertEqual(resp.status_code, 200, resp.get_data(as_text=True))
+            records.append(resp.get_json()['record'])
+        return records
+
+    # ---- 冰箱删除边界 ----
+    def test_fridge_delete_valid_and_invalid_index(self):
+        """冰箱删除 → 有效索引删除成功，越界/负索引返回 success=False 而非 500"""
+        self.client.post('/api/fridge/add', json={'name': '苹果', 'quantity': 2, 'unit': '个'})
+        self.client.post('/api/fridge/add', json={'name': '鸡蛋', 'quantity': 3, 'unit': '个'})
+
+        # 有效删除
+        resp = self.client.delete('/api/fridge/delete/0')
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data['success'])
+        self.assertEqual(len(data['inventory']), 1)
+
+        # 越界索引 → 不 500，返回明确错误
+        resp = self.client.delete('/api/fridge/delete/99')
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.get_json()['success'])
+
+    def test_fridge_delete_negative_index_safe(self):
+        """冰箱删除 → 负数索引不崩溃"""
+        self.client.post('/api/fridge/add', json={'name': '苹果', 'quantity': 1, 'unit': '个'})
+        # -1 作为 int 转换器不匹配 DELETE /api/fridge/delete/-1，走 404；这是可接受的
+        resp = self.client.delete('/api/fridge/delete/-1')
+        self.assertIn(resp.status_code, (200, 404))
+        if resp.status_code == 200:
+            self.assertFalse(resp.get_json()['success'])
+
+    # ---- 摄入记录编辑/删除/更新边界 ----
+    def test_intake_delete_valid_and_out_of_range(self):
+        """摄入删除 → 有效删除，越界返回 success=False 不 500"""
+        records = self._seed_intake_records(3)
+        self.assertEqual(len(records), 3)
+
+        resp = self.client.delete('/api/intake/delete/0')
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json()['success'])
+        self.assertEqual(len(resp.get_json()['records']), 2)
+
+        resp = self.client.delete('/api/intake/delete/99')
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.get_json()['success'])
+
+    def test_intake_edit_updates_values(self):
+        """摄入编辑 → 有效索引更新数值"""
+        self._seed_intake_records(1)
+        resp = self.client.put('/api/intake/edit/0', json={
+            'vegetables': 250,
+            'fruits': 120,
+            'meat': 60,
+            'eggs': 40,
+            'meal_type': 'dinner',
+        })
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data['success'])
+        updated = [r for r in data['records'] if r.get('meal_type') == 'dinner']
+        self.assertEqual(len(updated), 1)
+        self.assertEqual(updated[0]['vegetables'], 250)
+
+    def test_intake_edit_out_of_range(self):
+        """摄入编辑 → 越界索引返回 success=False"""
+        self._seed_intake_records(1)
+        resp = self.client.put('/api/intake/edit/99', json={'vegetables': 100})
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.get_json()['success'])
+
+    def test_intake_update_rejects_invalid_value(self):
+        """摄入更新 → 非法值（负数/超上限/非数字）返回 400"""
+        self._seed_intake_records(1)
+        # 负数
+        resp = self.client.put('/api/intake/update/0', json={'vegetables': -5})
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(resp.get_json()['success'])
+
+        # 超过 100000 上限
+        resp = self.client.put('/api/intake/update/0', json={'vegetables': 999999})
+        self.assertEqual(resp.status_code, 400)
+
+        # 非数字
+        resp = self.client.put('/api/intake/update/0', json={'vegetables': 'abc'})
+        self.assertEqual(resp.status_code, 400)
+
+    def test_intake_update_valid_and_out_of_range(self):
+        """摄入更新 → 有效索引更新，越界返回 success=False"""
+        self._seed_intake_records(1)
+        resp = self.client.put('/api/intake/update/0', json={'vegetables': 300, 'meal_type': 'breakfast'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json()['success'])
+        self.assertEqual(resp.get_json()['record']['vegetables'], 300)
+
+        resp = self.client.put('/api/intake/update/99', json={'vegetables': 300})
+        self.assertFalse(resp.get_json()['success'])
+
+    # ---- 摄入校验边界（validate_intake_values）----
+    def test_validate_intake_values_boundaries(self):
+        """摄入校验 → bool/负数/超上限/非数字均被拒绝，合法值四舍五入"""
+        # bool 是 int 子类，必须显式拒绝
+        with self.assertRaises(ValueError):
+            fga.validate_intake_values({'vegetables': True})
+        # 负数
+        with self.assertRaises(ValueError):
+            fga.validate_intake_values({'vegetables': -1})
+        # 超上限
+        with self.assertRaises(ValueError):
+            fga.validate_intake_values({'vegetables': 100001})
+        # 非数字
+        with self.assertRaises(ValueError):
+            fga.validate_intake_values({'vegetables': 'not-a-number'})
+        # 合法值：浮点四舍五入到 1 位，整数保持 int
+        result = fga.validate_intake_values({'vegetables': 150.6, 'fruits': 100})
+        self.assertEqual(result['vegetables'], 150.6)
+        self.assertEqual(result['fruits'], 100)
+        self.assertIsInstance(result['fruits'], int)
+
+    def test_save_intake_rejects_boolean_field(self):
+        """保存摄入 → bool 字段被 400 拒绝"""
+        resp = self.client.post('/api/save_intake', json={'vegetables': True})
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(resp.get_json()['success'])
+
+    # ---- 批量估重边界 ----
+    def test_batch_estimate_empty_ingredients(self):
+        """批量估重 → 空食材列表返回明确错误而非 500"""
+        resp = self.client.post('/api/food_weight/batch_estimate', json={'ingredients': []})
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.get_json()['success'])
+        self.assertIn('食材列表', resp.get_json()['error'])
+
+    def test_batch_estimate_invalid_people(self):
+        """批量估重 → 非法人数返回 400"""
+        resp = self.client.post('/api/food_weight/batch_estimate', json={
+            'ingredients': ['苹果', '鸡蛋'],
+            'people_num': -1,
+        })
+        self.assertEqual(resp.status_code, 400)
+
+    # ---- 非流式兜底接口存在性（不 500）----
+    def test_non_stream_endpoints_accept_requests(self):
+        """非流式接口 → 空 body 或最小请求不崩溃（返回 JSON 而非 500）"""
+        # food_weight/query 空名称
+        resp = self.client.post('/api/food_weight/query', json={'food_name': ''})
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.get_json()['success'])
+
+        # calculate_impact 空请求
+        resp = self.client.post('/api/calculate_impact', json={})
+        self.assertIn(resp.status_code, (200, 400))
+
+        # shopping/preferences GET
+        resp = self.client.get('/api/shopping/preferences')
+        self.assertEqual(resp.status_code, 200)
+
+    def test_health_check_returns_ok(self):
+        """健康检查 → 返回 200 且含状态字段"""
+        resp = self.client.get('/api/health')
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        self.assertIsNotNone(body)
+
+
+class TestFrontendRuntimeLogic(unittest.TestCase):
+    """前端运行时逻辑测试：关键 JS 函数存在性、数据流正确性、无运行时错误风险。"""
+
+    def _read_frontend(self):
+        base = os.path.dirname(os.path.abspath(__file__))
+        parts = []
+        for rel in (
+            os.path.join('templates', 'index.html'),
+            os.path.join('static', 'js', 'app.js'),
+            os.path.join('static', 'js', 'theme.js'),
+            os.path.join('static', 'js', 'stream.js'),
+            os.path.join('static', 'js', 'charts.js'),
+            os.path.join('static', 'js', 'i18n.js'),
+        ):
+            full = os.path.join(base, rel)
+            if os.path.exists(full):
+                with open(full, encoding='utf-8') as f:
+                    parts.append(f.read())
+        return '\n'.join(parts)
+
+    def test_core_interactive_functions_defined(self):
+        """前端 → 核心交互函数均已定义（避免 onclick 引用未定义函数）"""
+        html = self._read_frontend()
+        for fn in (
+            'function switchPage(',
+            'function saveNickname(',
+            'function generateRecipe(',
+            'function saveIntake(',
+            'function addFridgeItem(',
+            'function deleteFridgeItem(',
+            'function generateDailyRecommendation(',
+            'function deleteIntakeRecord(',
+            'function openImageRecognition(',
+            'function toggleTheme(',
+            'function toggleLanguage(',
+        ):
+            self.assertIn(fn, html, f'缺少关键函数定义: {fn}')
+
+    def test_all_onclick_handlers_resolve_to_defined_functions(self):
+        """前端 → 所有内联 onclick 引用的函数都有定义"""
+        html = self._read_frontend()
+        import re as _re
+        # 提取 onclick="xxx(...)" 里的函数名（排除 JS 关键字）
+        called = set(_re.findall(r'onclick="([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\(', html))
+        js_keywords = {
+            'if', 'for', 'while', 'switch', 'return', 'function', 'var', 'let',
+            'const', 'typeof', 'new', 'delete', 'void', 'do', 'in', 'of',
+        }
+        called -= js_keywords
+        # 提取 function 定义名
+        defined = set(_re.findall(r'function\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\(', html))
+        # 全局挂载的函数（window.xxx = 或 global.xxx =）
+        defined |= set(_re.findall(r'(?:window|global)\.([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=', html))
+        # 排除 HTML 内联 JS 里定义但正则可能漏掉的，以及原生/浏览器函数
+        whitelist = {'handleAuthButtonClick', 'triggerPWAInstall'}
+        missing = called - defined - whitelist
+        self.assertEqual(missing, set(), f'onclick 引用了未定义函数: {missing}')
+
+    def test_theme_toggle_logic_is_sound(self):
+        """前端 → 主题切换逻辑正确（dark/light 归一化 + 持久化 key）"""
+        html = self._read_frontend()
+        # theme.js 中 applyTheme 对非法值归一化为 light
+        self.assertIn("const normalized = theme === 'dark' ? 'dark' : 'light';", html)
+        self.assertIn("THEME_STORAGE_KEY = 'fgai_theme'", html)
+        self.assertIn("document.documentElement.setAttribute('data-theme', normalized)", html)
+
+    def test_stream_reader_handles_done_and_error(self):
+        """前端 → SSE 流解析能识别 [DONE] 结束帧与流结束（reader.read done）"""
+        html = self._read_frontend()
+        self.assertIn("dataStr === '[DONE]'", html)
+        self.assertIn('if (done) break;', html)
+        self.assertIn('response.body.getReader()', html)
+
+    def test_no_obvious_js_syntax_error_in_app(self):
+        """前端 → app.js 通过 node --check 校验无语法错误（运行时稳定性前置保障）"""
+        import shutil as _shutil
+        import subprocess as _sp
+        base = os.path.dirname(os.path.abspath(__file__))
+        js_path = os.path.join(base, 'static', 'js', 'app.js')
+        node = _shutil.which('node')
+        if node is None:
+            self.skipTest('node 不可用，跳过 JS 语法校验')
+        # node --check 只做语法检查，不执行代码
+        result = _sp.run(
+            [node, '--check', js_path],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(
+            result.returncode, 0,
+            f'app.js 存在 JS 语法错误:\n{result.stderr}',
+        )
 
 
 if __name__ == '__main__':

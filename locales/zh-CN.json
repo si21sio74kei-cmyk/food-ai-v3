@@ -40,23 +40,23 @@
     "register_success": "注册成功，已记住账号，数据已开始云端同步！",
     "logout_success": "已退出登录",
     "session_expired": "已连续 3 天未使用，登录状态已自动退出，请重新登录",
-    "required_hint": "请登录或注册后开始使用，你的数据将自动云端同步"
-    ,"show_password": "显示"
-    ,"hide_password": "隐藏"
-    ,"forgot_password": "忘记密码"
-    ,"recovery_hint": "输入注册时获得的恢复码，然后设置新密码。"
-    ,"recovery_code_placeholder": "12 位恢复码"
-    ,"new_password_placeholder": "新密码（至少 6 位）"
-    ,"reset_password": "重设密码"
-    ,"back_to_login": "返回登录"
-    ,"recovery_code_title": "保存账号恢复码"
-    ,"recovery_code_once": "该恢复码只显示一次。忘记密码时需要它，请妥善保存。"
-    ,"copy_recovery_code": "复制恢复码"
-    ,"recovery_code_copied": "恢复码已复制"
-    ,"recovery_fields_required": "请填写完整，新密码至少 6 位"
-    ,"password_reset_success": "密码重设成功，请使用新密码登录"
-    ,"error_too_many_attempts": "失败次数过多，请 15 分钟后重试"
-    ,"error_recovery_invalid": "账号或恢复码不正确"
+    "required_hint": "请登录或注册后开始使用，你的数据将自动云端同步",
+    "show_password": "显示",
+    "hide_password": "隐藏",
+    "forgot_password": "忘记密码",
+    "recovery_hint": "输入注册时获得的恢复码，然后设置新密码。",
+    "recovery_code_placeholder": "12 位恢复码",
+    "new_password_placeholder": "新密码（至少 6 位）",
+    "reset_password": "重设密码",
+    "back_to_login": "返回登录",
+    "recovery_code_title": "保存账号恢复码",
+    "recovery_code_once": "该恢复码只显示一次。忘记密码时需要它，请妥善保存。",
+    "copy_recovery_code": "复制恢复码",
+    "recovery_code_copied": "恢复码已复制",
+    "recovery_fields_required": "请填写完整，新密码至少 6 位",
+    "password_reset_success": "密码重设成功，请使用新密码登录",
+    "error_too_many_attempts": "失败次数过多，请 15 分钟后重试",
+    "error_recovery_invalid": "账号或恢复码不正确"
   },
   "home": {
     "welcome_title": "让每一口都不被浪费",
@@ -144,7 +144,13 @@
     "confirm_delete": "确定要删除这条记录吗?",
     "history_modal_title": "近 7 天摄入记录",
     "date_header": "日期",
-    "record_count_label": "条记录"
+    "record_count_label": "条记录",
+    "record_count_header": "记录数",
+    "total_header": "总计",
+    "viz_title": "今日 WHO 营养达标与 7 天趋势",
+    "viz_subtitle": "实时对照所选人群膳食指南，点击图例可筛选曲线",
+    "fridge_reminder_prefix": "冰箱临期提醒：",
+    "fridge_reminder_cta": "一键清库存做菜"
   },
   "recipe": {
     "title": "智能食谱生成器",
@@ -245,8 +251,19 @@
     "add_button": "添加食材",
     "inventory_title": "当前库存",
     "empty_inventory_text": "暂无食材",
-    "expiry_label": "过期:",
-    "added_label": "添加于:"
+    "expiry_label": "保质期 (可选)",
+    "added_label": "添加于:",
+    "expiry_expired": "已过期",
+    "expiry_urgent": "即将过期",
+    "expiry_soon": "临期注意",
+    "expiry_fresh": "新鲜充足",
+    "expiry_unknown": "未设日期",
+    "days_left_suffix": "天后到期",
+    "expired_days_suffix": "天前过期",
+    "expires_today": "今日到期",
+    "alert_prefix": "发现临期/过期食材：",
+    "cook_expiring_btn": "一键用临期食材生成食谱",
+    "expiring_loaded_toast": "已将临期食材填入食谱生成器"
   },
   "profile": {
     "title": "个人中心",
@@ -371,7 +388,21 @@
     "assessment_completed": "营养评估已完成",
     "assessment_area_not_found": "找不到评估结果展示区域",
     "assessment_failed": "营养评估失败",
-    "assessment_error": "营养评估异常"
+    "assessment_error": "营养评估异常",
+    "switch_to_dark": "切换深色模式",
+    "switch_to_light": "切换浅色模式",
+    "theme_dark_enabled": "已切换深色森林主题",
+    "theme_light_enabled": "已切换浅色暖白主题",
+    "stop_generation": "停止生成",
+    "generation_stopped": "已停止生成",
+    "copy_result": "复制文本",
+    "copied_success": "已复制到剪贴板",
+    "copy_failed": "复制失败，请手动选中复制",
+    "nothing_to_copy": "暂无可复制内容",
+    "export_card": "导出食谱卡片",
+    "card_exported": "食谱卡片已导出为 PNG 图片",
+    "nothing_to_export": "请先生成食谱再导出卡片",
+    "install_app": "安装应用"
   },
   "chat": {
     "title": "AI 对话助手",
@@ -484,5 +515,10 @@
     "subtitle": "本项目专注\"技术 + 教育 + 环保\"的结合。",
     "description": "智能食谱与环保教育平台",
     "copyright": "© 2026 保留所有权利 · 内容仅用于教育与科普目的。"
+  },
+  "charts": {
+    "rings_title": "今日四类膳食达标率",
+    "trend_title": "近 7 天摄入趋势 (g)",
+    "empty_7days": "近 7 天暂无摄入记录，记录第一餐后将自动生成趋势曲线"
   }
 }

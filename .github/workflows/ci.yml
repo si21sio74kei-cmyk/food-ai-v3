@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: 测试 + 静态检查 + 依赖漏洞扫描
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 安装 Node（前端运行时测试依赖 node --check）
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install ruff pip-audit
+
+      - name: 静态检查（ruff lint）
+        run: ruff check fgai api food_guardian_ai_2.py test_app.py
+
+      - name: 依赖漏洞扫描（pip-audit）
+        run: pip-audit
+
+      - name: 运行测试
+        run: python test_app.py

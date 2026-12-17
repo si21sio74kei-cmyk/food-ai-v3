@@ -146,7 +146,11 @@
     "date_header": "Date",
     "record_count_header": "Records",
     "total_header": "Total(g)",
-    "record_count_label": "records"
+    "record_count_label": "records",
+    "viz_title": "WHO Daily Progress & 7-Day Trend",
+    "viz_subtitle": "Tracked against WHO guidelines for your selected group; click legend pills to filter",
+    "fridge_reminder_prefix": "Expiring Fridge Items: ",
+    "fridge_reminder_cta": "Cook Expiring Now"
   },
   "recipe": {
     "title": "Smart Recipe Generator",
@@ -247,8 +251,19 @@
     "add_button": "Add Ingredient",
     "inventory_title": "Current Inventory",
     "empty_inventory_text": "No ingredients",
-    "expiry_label": "Expires:",
-    "added_label": "Added on:"
+    "expiry_label": "Expiry Date (Optional)",
+    "added_label": "Added on:",
+    "expiry_expired": "Expired",
+    "expiry_urgent": "Urgent",
+    "expiry_soon": "Soon",
+    "expiry_fresh": "Fresh",
+    "expiry_unknown": "No date",
+    "days_left_suffix": "d left",
+    "expired_days_suffix": "d overdue",
+    "expires_today": "Due today",
+    "alert_prefix": "Expiring soon / expired: ",
+    "cook_expiring_btn": "Cook Expiring Ingredients",
+    "expiring_loaded_toast": "Loaded expiring ingredients into Recipe Generator"
   },
   "profile": {
     "title": "My Profile",
@@ -373,7 +388,21 @@
     "assessment_completed": "Nutrition assessment completed",
     "assessment_area_not_found": "Assessment result area not found",
     "assessment_failed": "Nutrition assessment failed",
-    "assessment_error": "Nutrition assessment error"
+    "assessment_error": "Nutrition assessment error",
+    "switch_to_dark": "Switch to Dark Mode",
+    "switch_to_light": "Switch to Light Mode",
+    "theme_dark_enabled": "Switched to Dark Forest Theme",
+    "theme_light_enabled": "Switched to Light Paper Theme",
+    "stop_generation": "Stop",
+    "generation_stopped": "Generation stopped",
+    "copy_result": "Copy Text",
+    "copied_success": "Copied to clipboard",
+    "copy_failed": "Copy failed, please copy manually",
+    "nothing_to_copy": "Nothing to copy yet",
+    "export_card": "Export Recipe Card",
+    "card_exported": "Recipe card exported as PNG",
+    "nothing_to_export": "Generate a recipe before exporting",
+    "install_app": "Install App"
   },
   "chat": {
     "title": "AI Chat Assistant",
@@ -486,5 +515,10 @@
     "subtitle": "This project focuses on the combination of \"Technology + Education + Environmental Protection\".",
     "description": "Smart Recipe & Environmental Education Platform",
     "copyright": "© 2026 All Rights Reserved · Content for educational and科普 purposes only."
+  },
+  "charts": {
+    "rings_title": "Daily Intake Target Progress",
+    "trend_title": "7-Day Intake Trend (g)",
+    "empty_7days": "No records in the past 7 days yet. Log a meal to see your trend."
   }
 }

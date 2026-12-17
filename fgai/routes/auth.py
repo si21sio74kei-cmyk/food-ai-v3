@@ -1,0 +1,235 @@
+"""Authentication routes: register, login, recovery code reset, logout, session state."""
+
+from __future__ import annotations
+
+from flask import Blueprint, g, jsonify, request, session
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from ..config import AUTH_LOCK_DURATION, log_warn, now_china, rt
+from ..storage import (
+    USERNAME_RE,
+    build_initial_user_data,
+    clear_auth_failures,
+    compact_user_storage,
+    db_request,
+    ensure_user_data_row,
+    generate_recovery_code,
+    get_auth_lock_remaining,
+    get_current_auth_backend,
+    get_current_user,
+    is_auth_enabled,
+    is_db_configured,
+    local_create_user,
+    local_ensure_user_data_row,
+    local_get_user_by_username,
+    record_auth_failure,
+    update_user_credentials,
+)
+
+bp = Blueprint('auth', __name__)
+
+@bp.route('/api/auth/register', methods=['POST'])
+def auth_register():
+    """注册新账号（成功后自动登录）"""
+    body = request.get_json(silent=True) or {}
+    username = (body.get('username') or '').strip()
+    password = body.get('password') or ''
+
+    if not is_auth_enabled():
+        return jsonify({'success': False, 'error': '服务器未配置数据库，暂不支持账号功能'})
+    if not USERNAME_RE.match(username):
+        return jsonify({'success': False, 'error': '用户名需为 2-24 位字母、数字、下划线或中文'})
+    if len(password) < 6:
+        return jsonify({'success': False, 'error': '密码长度至少 6 位'})
+
+    recovery_code = generate_recovery_code()
+    recovery_hash = generate_password_hash(recovery_code)
+    user = None
+    backend = None
+
+    if is_db_configured():
+        # 优先使用 Supabase；本地网络/权限导致失败时自动兜底到 SQLite。
+        exists = rt('db_request', db_request)('GET', 'users', params={'username': f'eq.{username}', 'select': 'id'})
+        if exists is not None:
+            if len(exists) > 0:
+                return jsonify({'success': False, 'error': '该用户名已被注册'})
+            created = rt('db_request', db_request)('POST', 'users',
+                                 json_body=[{'username': username,
+                                             'password_hash': generate_password_hash(password),
+                                             'recovery_hash': recovery_hash}],
+                                 extra_headers={'Prefer': 'return=representation'})
+            if not created:
+                return jsonify({'success': False, 'error': '注册失败，请稍后重试'})
+            user = created[0]
+            backend = 'supabase'
+        else:
+            log_warn('%s', '⚠️ [Auth] Supabase 不可用，注册自动切换到本地账号数据库')
+    if user is None:
+        existing_local = local_get_user_by_username(username)
+        if existing_local:
+            return jsonify({'success': False, 'error': '该用户名已被注册'})
+        created_local = local_create_user(
+            username, generate_password_hash(password), recovery_hash
+        )
+        if created_local and created_local.get('error') == 'exists':
+            return jsonify({'success': False, 'error': '该用户名已被注册'})
+        if not created_local:
+            return jsonify({'success': False, 'error': '数据库连接失败，请稍后重试'})
+        user = created_local
+        backend = 'local'
+
+    session.permanent = True
+    session['user_id'] = user['id']
+    session['username'] = username
+    session['auth_backend'] = backend
+    session['last_activity_at'] = now_china().isoformat()
+
+    if backend == 'local':
+        saved_ok = local_ensure_user_data_row(user['id'], username)
+    else:
+        # 初始化该账号的独立数据，不继承游客或其他账号记录。
+        initial_data = build_initial_user_data(username)
+        saved_ok = rt('db_request', db_request)('POST', 'user_data',
+                              json_body=[{'user_id': user['id'], 'data': initial_data,
+                                          'updated_at': now_china().isoformat()}],
+                              extra_headers={'Prefer': 'resolution=merge-duplicates'}) is not None
+    if not saved_ok:
+        session.clear()
+        return jsonify({'success': False, 'error': '数据库连接失败，请稍后重试'})
+
+    clear_auth_failures(username)
+    return jsonify({'success': True,
+                    'user': {'id': user['id'], 'username': username},
+                    'recovery_code': recovery_code})
+
+@bp.route('/api/auth/login', methods=['POST'])
+def auth_login():
+    """登录"""
+    body = request.get_json(silent=True) or {}
+    username = (body.get('username') or '').strip()
+    password = body.get('password') or ''
+
+    if not is_auth_enabled():
+        return jsonify({'success': False, 'error': '服务器未配置数据库，暂不支持账号功能'})
+    if not username or not password:
+        return jsonify({'success': False, 'error': '请输入用户名和密码'})
+
+    lock_remaining = get_auth_lock_remaining(username)
+    if lock_remaining:
+        return jsonify({
+            'success': False,
+            'error': '登录失败次数过多，请稍后重试',
+            'retry_after': lock_remaining
+        }), 429
+
+    user = None
+    backend = None
+    if is_db_configured():
+        rows = rt('db_request', db_request)('GET', 'users',
+                          params={'username': f'eq.{username}',
+                                  'select': 'id,username,password_hash,recovery_hash'})
+        if rows is not None:
+            if rows:
+                user = rows[0]
+                backend = 'supabase'
+        else:
+            log_warn('%s', '⚠️ [Auth] Supabase 不可用，登录自动切换到本地账号数据库')
+    if user is None:
+        user = local_get_user_by_username(username)
+        backend = 'local' if user else None
+
+    if not user:
+        record_auth_failure(username)
+        return jsonify({'success': False, 'error': '没有该账号，请先注册'})
+
+    if not check_password_hash(user['password_hash'], password):
+        _, locked_until = record_auth_failure(username)
+        if locked_until:
+            return jsonify({
+                'success': False,
+                'error': '登录失败次数过多，账号已锁定 15 分钟',
+                'retry_after': int(AUTH_LOCK_DURATION.total_seconds())
+            }), 429
+        return jsonify({'success': False, 'error': '密码错误，请重新输入'})
+
+    clear_auth_failures(username)
+    recovery_code = None
+    if not user.get('recovery_hash'):
+        recovery_code = generate_recovery_code()
+        update_user_credentials(
+            user, backend, recovery_hash=generate_password_hash(recovery_code)
+        )
+
+    session.permanent = True
+    session['user_id'] = user['id']
+    session['username'] = user['username']
+    session['auth_backend'] = backend
+    session['last_activity_at'] = now_china().isoformat()
+    if not ensure_user_data_row(user['id'], user['username']):
+        session.clear()
+        return jsonify({'success': False, 'error': '数据库连接失败，请稍后重试'})
+    result = {'success': True,
+              'user': {'id': user['id'], 'username': user['username']}}
+    if recovery_code:
+        result['recovery_code'] = recovery_code
+    return jsonify(result)
+
+
+@bp.route('/api/auth/recover', methods=['POST'])
+def auth_recover():
+    """使用注册时发放的恢复码重设密码。"""
+    body = request.get_json(silent=True) or {}
+    username = (body.get('username') or '').strip()
+    recovery_code = (body.get('recovery_code') or '').strip().upper()
+    new_password = body.get('new_password') or ''
+    if not username or not recovery_code:
+        return jsonify({'success': False, 'error': '请输入用户名和恢复码'}), 400
+    if len(new_password) < 6:
+        return jsonify({'success': False, 'error': '密码长度至少 6 位'}), 400
+    lock_remaining = get_auth_lock_remaining(username)
+    if lock_remaining:
+        return jsonify({
+            'success': False,
+            'error': '尝试次数过多，请稍后重试',
+            'retry_after': lock_remaining
+        }), 429
+
+    user, backend = None, None
+    if is_db_configured():
+        rows = rt('db_request', db_request)('GET', 'users', params={
+            'username': f'eq.{username}',
+            'select': 'id,username,password_hash,recovery_hash'
+        })
+        if rows:
+            user, backend = rows[0], 'supabase'
+    if user is None:
+        user = local_get_user_by_username(username)
+        backend = 'local' if user else None
+    if not user or not user.get('recovery_hash') or not check_password_hash(
+            user['recovery_hash'], recovery_code):
+        record_auth_failure(username)
+        return jsonify({'success': False, 'error': '账号或恢复码不正确'}), 400
+
+    new_recovery_code = generate_recovery_code()
+    if not update_user_credentials(
+        user, backend,
+        password_hash=generate_password_hash(new_password),
+        recovery_hash=generate_password_hash(new_recovery_code)
+    ):
+        return jsonify({'success': False, 'error': '数据库连接失败，请稍后重试'}), 503
+    clear_auth_failures(username)
+    return jsonify({'success': True, 'recovery_code': new_recovery_code})
+
+@bp.route('/api/auth/logout', methods=['POST'])
+def auth_logout():
+    """退出登录"""
+    compact_user_storage(session.get('user_id'), get_current_auth_backend())
+    session.clear()
+    return jsonify({'success': True})
+
+@bp.route('/api/auth/me', methods=['GET'])
+def auth_me():
+    """查询当前登录状态"""
+    return jsonify({'success': True, 'user': get_current_user(),
+                    'auth_enabled': is_auth_enabled(),
+                    'session_expired': bool(getattr(g, 'auth_session_expired', False))})

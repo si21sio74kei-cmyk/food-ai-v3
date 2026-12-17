@@ -1,5 +1,10 @@
-# Vercel Serverless Function Entry Point
-from food_guardian_ai_2 import app
+"""Vercel Serverless Function Entry Point for FoodGuardian AI."""
 
-# Vercel requires the app to be exported as 'app'
-# This file serves as the entry point for Vercel deployment
+import os
+import sys
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
+
+from food_guardian_ai_2 import app  # noqa: E402, F401

@@ -1,0 +1,46 @@
+[project]
+name = "food-guardian-ai"
+version = "3.1.0"
+description = "FoodGuardian AI - 智能食谱与家庭环保助手 (Web版)"
+requires-python = ">=3.9"
+readme = "README.md"
+
+# ============================================================
+# ruff —— 代码风格与静态检查
+# ============================================================
+[tool.ruff]
+# 目标 Python 版本
+target-version = "py39"
+# 扫描的目录/文件
+line-length = 100
+
+[tool.ruff.lint]
+# 启用的规则集（E/F 为基础错误与 pyflakes，W 为警告，I 为 import 排序）
+select = ["E", "F", "W", "I", "UP", "B"]
+# 忽略的规则（针对本项目现状的合理豁免）
+ignore = [
+    "E501",  # 行过长（由 formatter 处理，不作为 lint 错误）
+    "E402",  # 模块级 import 不在顶部（api/index.py 需先 sys.path.insert）
+    "B008",  # 函数调用中直接调用默认参数（本项目无此问题，但保守豁免）
+]
+
+[tool.ruff.lint.per-file-ignores]
+# 兼容入口文件大量 re-export 符号，允许未使用 import
+"food_guardian_ai_2.py" = ["F401"]
+"fgai/__init__.py" = ["F401"]
+
+[tool.ruff.format]
+quote-style = "single"
+indent-style = "space"
+
+# ============================================================
+# mypy —— 静态类型检查（宽松模式，不强制标注）
+# ============================================================
+[tool.mypy]
+python_version = "3.9"
+# 不要求强制类型标注，只做基础检查
+ignore_missing_imports = true
+check_untyped_defs = false
+disallow_untyped_defs = false
+warn_return_any = false
+warn_unused_ignores = false
