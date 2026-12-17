@@ -794,6 +794,9 @@ class TestFrontendMarkup(unittest.TestCase):
             os.path.join('static', 'js', 'stream.js'),
             os.path.join('static', 'js', 'charts.js'),
             os.path.join('static', 'js', 'pwa.js'),
+            os.path.join('static', 'js', 'fridge.js'),
+            os.path.join('static', 'js', 'voice.js'),
+            os.path.join('static', 'js', 'auth.js'),
             os.path.join('static', 'js', 'app.js'),
         ):
             full = os.path.join(base, rel)
@@ -1602,6 +1605,9 @@ class TestV31SecurityAndEnhancements(unittest.TestCase):
             '/static/js/stream.js',
             '/static/js/charts.js',
             '/static/js/pwa.js',
+            '/static/js/fridge.js',
+            '/static/js/voice.js',
+            '/static/js/auth.js',
             '/static/js/app.js',
         ):
             r = self.client.get(asset)
@@ -1866,11 +1872,14 @@ class TestFrontendRuntimeLogic(unittest.TestCase):
         parts = []
         for rel in (
             os.path.join('templates', 'index.html'),
-            os.path.join('static', 'js', 'app.js'),
             os.path.join('static', 'js', 'theme.js'),
             os.path.join('static', 'js', 'stream.js'),
             os.path.join('static', 'js', 'charts.js'),
             os.path.join('static', 'js', 'i18n.js'),
+            os.path.join('static', 'js', 'fridge.js'),
+            os.path.join('static', 'js', 'voice.js'),
+            os.path.join('static', 'js', 'auth.js'),
+            os.path.join('static', 'js', 'app.js'),
         ):
             full = os.path.join(base, rel)
             if os.path.exists(full):

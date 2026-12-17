@@ -1,5 +1,5 @@
 /* FoodGuardian AI Service Worker - Static Asset Caching Only */
-const CACHE_NAME = 'fgai-static-v3-1';
+const CACHE_NAME = 'fgai-static-v3-2';
 const PRECACHE_URLS = [
   '/static/css/main.css',
   '/static/css/enhancements.css',
@@ -9,6 +9,9 @@ const PRECACHE_URLS = [
   '/static/js/stream.js',
   '/static/js/charts.js',
   '/static/js/pwa.js',
+  '/static/js/fridge.js',
+  '/static/js/voice.js',
+  '/static/js/auth.js',
   '/static/js/app.js',
   '/static/icons/icon-192.png',
   '/locales/zh-CN.json',
