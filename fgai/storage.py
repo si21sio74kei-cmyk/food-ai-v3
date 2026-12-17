@@ -604,9 +604,12 @@ def compact_user_storage(user_id, backend):
 
 # ====================== 数据持久化（已登录 → 云端按账号隔离；游客 → 内存） ======================
 
-# 游客数据按会话隔离的内存存储：guest_id -> data。
+# 游客数据按会话隔离的内存存储：guest_id -> {'data': ..., 'last_access': 时间戳}。
 # 游客未登录，数据仅存于进程内存（不落盘、不写数据库），会话结束即失效。
+# 为避免无界累积（游客 cookie 失效/换设备后旧 guest_id 仍残留），
+# 采用惰性过期清理：超过 _GUEST_TTL_SECONDS 未访问的条目在下次读写时回收。
 _guest_memory_store: dict = {}
+_GUEST_TTL_SECONDS = 12 * 3600  # 12 小时未访问即视为失效
 
 
 def _guest_session_id() -> str:
@@ -616,6 +619,31 @@ def _guest_session_id() -> str:
         guest_id = uuid.uuid4().hex
         session['_guest_id'] = guest_id
     return guest_id
+
+
+def _prune_guest_memory(now_ts: float) -> None:
+    """惰性回收超过 TTL 未访问的游客内存条目，防止长期运行内存无限增长。"""
+    expired = [
+        gid for gid, entry in _guest_memory_store.items()
+        if not isinstance(entry, dict) or (now_ts - entry.get('last_access', now_ts)) > _GUEST_TTL_SECONDS
+    ]
+    for gid in expired:
+        _guest_memory_store.pop(gid, None)
+
+
+def _guest_load(guest_id: str):
+    """读取游客内存数据；返回 None 表示无数据（首次）。"""
+    entry = _guest_memory_store.get(guest_id)
+    if not isinstance(entry, dict):
+        return None
+    return entry.get('data')
+
+
+def _guest_save(guest_id: str, data) -> None:
+    """写入游客内存数据并刷新访问时间戳；顺带惰性清理过期条目。"""
+    now_ts = now_china().timestamp()
+    _prune_guest_memory(now_ts)
+    _guest_memory_store[guest_id] = {'data': data, 'last_access': now_ts}
 
 
 def load_data():
@@ -670,9 +698,9 @@ def load_data():
     # 仅登录后（①分支）才写入账号数据库/云端持久化。
     guest_id = _guest_session_id()
     clean = sanitize_persisted_user_data(
-        _guest_memory_store.get(guest_id) or default_user_data()
+        _guest_load(guest_id) or default_user_data()
     )
-    _guest_memory_store[guest_id] = clean
+    _guest_save(guest_id, clean)
     return clean
 
 def save_data(data):
@@ -709,7 +737,7 @@ def save_data(data):
 
     # ② 游客模式：数据按会话隔离存于进程内存（不落盘、不写数据库）。
     # 仅登录后（①分支）才写入账号数据库/云端持久化。
-    _guest_memory_store[_guest_session_id()] = data
+    _guest_save(_guest_session_id(), data)
     return not account_save_failed
 
 

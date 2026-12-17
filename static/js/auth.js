@@ -61,8 +61,10 @@ function updateAuthUI() {
         icon.textContent = '😊';
         btn.title = currentUser.username;
     } else {
-        icon.textContent = '👤';
-        btn.title = window.i18n ? window.i18n.t('auth.login_title') : '账号登录';
+        icon.textContent = isGuestMode ? '👤' : '👤';
+        btn.title = window.i18n
+            ? window.i18n.t(isGuestMode ? 'auth.guest_mode_enabled' : 'auth.login_title')
+            : (isGuestMode ? '游客模式 · 数据不会保存' : '账号登录');
     }
 }
 

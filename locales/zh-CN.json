@@ -42,7 +42,7 @@
     "register_success": "注册成功，已记住账号，数据已开始云端同步！",
     "logout_success": "已退出登录",
     "session_expired": "已连续 3 天未使用，登录状态已自动退出，请重新登录",
-    "required_hint": "请登录或注册后开始使用，你的数据将自动云端同步",
+    "required_hint": "登录后可云端永久保存数据，也可先以游客模式体验（数据不保存）",
     "show_password": "显示",
     "hide_password": "隐藏",
     "forgot_password": "忘记密码",

@@ -42,7 +42,7 @@
     "register_success": "Account created — account remembered and cloud sync enabled!",
     "logout_success": "Logged out",
     "session_expired": "You were signed out after 3 days of inactivity. Please log in again",
-    "required_hint": "Please log in or sign up to continue — your data will sync to the cloud",
+    "required_hint": "Log in to save data to the cloud, or try as a guest first (data not saved)",
     "show_password": "Show",
     "hide_password": "Hide",
     "forgot_password": "Forgot password",
