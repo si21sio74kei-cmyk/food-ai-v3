@@ -15,6 +15,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import uuid
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -82,9 +83,17 @@ class TestFoodGuardianAI(unittest.TestCase):
             os.remove(DATA_FILE)
 
     def setUp(self):
-        self._write_test_data(dict(TEST_FIXTURE))
         os.environ.pop('VERCEL', None)
         fga.ENABLE_DETAILED_LOGS = False
+        # 游客数据不再落盘；持久化测试需在「登录态」下运行（走本地 SQLite 账号库）。
+        # 注册一个唯一测试账号，得到登录态 client。
+        self._client = fga.app.test_client()
+        self._test_username = 't_' + uuid.uuid4().hex[:10]
+        resp = self._client.post('/api/auth/register', json={
+            'username': self._test_username, 'password': 'secret123'
+        })
+        assert resp.get_json().get('success'), f'测试账号注册失败: {resp.get_data(as_text=True)}'
+        self._write_test_data(dict(TEST_FIXTURE))
 
     def test_ai_connection_error_is_safe_and_actionable(self):
         raw_error = (
@@ -130,12 +139,12 @@ class TestFoodGuardianAI(unittest.TestCase):
 
     # ---- 辅助方法 ----
     def _write_test_data(self, data):
-        with open(DATA_FILE, 'w', encoding='utf-8') as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        """预置数据到当前登录测试账号（走 /api/data 持久化到 SQLite 账号库）。"""
+        self._client.post('/api/data', json=data)
 
     def _read_test_data(self):
-        with open(DATA_FILE, encoding='utf-8') as f:
-            return json.load(f)
+        """读回当前登录测试账号的数据。"""
+        return self._client.get('/api/data').get_json()['data']
 
     def _parse_sse(self, response):
         """解析 SSE 流式响应 — Flask test client 兼容版"""
@@ -157,7 +166,8 @@ class TestFoodGuardianAI(unittest.TestCase):
         return events
 
     def _create_client(self):
-        return fga.app.test_client()
+        # 返回当前登录态测试 client（持久化测试需登录才能保留数据）
+        return self._client
 
     def _assert_sse(self, response):
         """验证响应是 text/event-stream"""

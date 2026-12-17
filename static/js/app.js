@@ -23,6 +23,7 @@ const MAX_RECORDING_DURATION = 30000; // 30秒
 let currentUser = null;      // 当前登录用户 {id, username} | null（游客）
 let authMode = 'login';      // 'login' | 'register'
 let authEnabled = false;     // 服务器是否启用账号系统（配置了数据库即启用）
+let isGuestMode = false;     // 是否处于游客模式（未登录但已选择继续使用，数据不持久化）
 const AUTH_LAST_USERNAME_KEY = 'fgai_last_username';
 const AUTH_ERROR_MAP = {
 '服务器未配置数据库': 'auth.error_db_not_configured',
@@ -286,8 +287,9 @@ async function loadData() {
                 updateAuthUI();
             }
 
-            // 🔐 启动登录门：账号系统已启用且未登录 → 自动弹出登录/注册弹窗，不可跳过
-            if (authEnabled && !currentUser) {
+            // 🔐 启动登录门：账号系统已启用且未登录 → 自动弹出登录/注册弹窗
+            // 但若用户已选择「游客模式」继续使用，则不再重复弹出
+            if (authEnabled && !currentUser && !isGuestMode) {
                 openAuthModal();
                 if (result.session_expired) {
                     const errorEl = document.getElementById('auth-error');

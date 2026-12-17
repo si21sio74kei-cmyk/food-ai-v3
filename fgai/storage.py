@@ -602,7 +602,22 @@ def compact_user_storage(user_id, backend):
             'user_id': f'eq.{user_id}', 'record_date': f'gt.{today.isoformat()}'
         })
 
-# ====================== 数据持久化（已登录 → 云端按账号隔离；游客 → 本地/内存） ======================
+# ====================== 数据持久化（已登录 → 云端按账号隔离；游客 → 内存） ======================
+
+# 游客数据按会话隔离的内存存储：guest_id -> data。
+# 游客未登录，数据仅存于进程内存（不落盘、不写数据库），会话结束即失效。
+_guest_memory_store: dict = {}
+
+
+def _guest_session_id() -> str:
+    """获取当前游客会话的隔离标识（存于签名 session，跨请求稳定）。"""
+    guest_id = session.get('_guest_id')
+    if not guest_id:
+        guest_id = uuid.uuid4().hex
+        session['_guest_id'] = guest_id
+    return guest_id
+
+
 def load_data():
     """加载数据"""
     # ① 已登录 → 从该账号对应后端加载专属数据
@@ -650,28 +665,15 @@ def load_data():
             return clean
         # 数据库请求失败 → 降级为游客模式，保证应用可用
         log_warn('%s', '⚠️ [DB] 读取账号数据失败，降级为本地数据')
-    # ② 游客模式（原有逻辑）
-    # Vercel 环境使用内存存储（只读文件系统）
-    if os.getenv('VERCEL'):
-        clean = sanitize_persisted_user_data(
-            getattr(load_data, '_memory_data', default_user_data())
-        )
-        load_data._memory_data = clean
-        return clean
-
-    # 本地环境使用文件存储
-    if os.path.exists('fgai_local_data.json'):
-        try:
-            with open('fgai_local_data.json', encoding='utf-8') as f:
-                raw = json.load(f)
-            clean = sanitize_persisted_user_data(raw)
-            if clean != raw:
-                with open('fgai_local_data.json', 'w', encoding='utf-8') as f:
-                    json.dump(clean, f, ensure_ascii=False, indent=2)
-            return clean
-        except (OSError, ValueError, TypeError, KeyError):
-            pass
-    return default_user_data()
+    # ② 游客模式：数据按会话隔离存于进程内存（不落盘、不写数据库）。
+    # 同一会话内操作连贯；不持久化 —— 会话 cookie 失效/换设备即清零。
+    # 仅登录后（①分支）才写入账号数据库/云端持久化。
+    guest_id = _guest_session_id()
+    clean = sanitize_persisted_user_data(
+        _guest_memory_store.get(guest_id) or default_user_data()
+    )
+    _guest_memory_store[guest_id] = clean
+    return clean
 
 def save_data(data):
     """保存数据；返回是否已写入当前账号的持久化存储。"""
@@ -705,20 +707,10 @@ def save_data(data):
     else:
         account_save_failed = False
 
-    # ② 游客模式（原有逻辑）
-    # Vercel 环境使用内存存储（只读文件系统）
-    if os.getenv('VERCEL'):
-        load_data._memory_data = data
-        return not account_save_failed
-
-    # 本地环境使用文件存储
-    try:
-        with open('fgai_local_data.json', 'w', encoding='utf-8') as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        return not account_save_failed
-    except Exception as e:
-        log_warn('%s', f"⚠️ 保存数据失败: {e}")
-        return False
+    # ② 游客模式：数据按会话隔离存于进程内存（不落盘、不写数据库）。
+    # 仅登录后（①分支）才写入账号数据库/云端持久化。
+    _guest_memory_store[_guest_session_id()] = data
+    return not account_save_failed
 
 
 

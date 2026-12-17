@@ -113,6 +113,14 @@ function tryCloseAuthModal() {
     closeAuthModal();
 }
 
+// 🧑‍💻 游客模式：无需登录直接使用全部功能，数据仅存内存、刷新即清零
+function enterGuestMode() {
+    isGuestMode = true;
+    closeAuthModal();
+    const msg = window.i18n ? window.i18n.t('auth.guest_mode_enabled') : '已进入游客模式，数据不会保存（刷新即清空）';
+    showToast(msg);
+}
+
 function closeAuthModal() {
     document.getElementById('auth-modal').style.display = 'none';
     document.body.style.overflow = '';
@@ -213,11 +221,12 @@ async function handleLogout() {
         console.warn('退出登录请求失败:', e);
     }
     currentUser = null;
+    isGuestMode = true;   // 退出后回到游客模式（数据不持久化），而非强制重新登录
     updateAuthUI();
     showToast(window.i18n ? window.i18n.t('auth.logout_success') : '已退出登录');
-    // 🔧 时序修复：先等数据切换完成再处理弹窗（强制登录模式下 loadData 会自动重开登录门，游客模式才关闭）
+    // 🔧 时序修复：先等数据切换完成再处理弹窗（游客模式下 loadData 不会重开登录门）
     await loadData();
-    tryCloseAuthModal();
+    closeAuthModal();
 }
 
 function togglePasswordVisibility(inputId, button) {

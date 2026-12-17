@@ -745,7 +745,10 @@
 
                 <button type="button" id="auth-forgot-btn" onclick="openRecoveryView()" style="width: 100%; border: 0; background: transparent; color: var(--primary); padding: 12px 8px 2px; cursor: pointer; font-size: 14px;" data-i18n="auth.forgot_password">忘记密码</button>
 
-                <div id="auth-guest-hint" style="color: var(--text-secondary); font-size: 12px; text-align: center; margin-top: 14px; line-height: 1.5;" data-i18n="auth.guest_hint">游客模式下数据仅保存在本机，登录后云端同步</div>
+                <!-- 🧑‍💻 游客模式入口：无需登录即可使用全部功能，数据不持久化 -->
+                <button type="button" id="auth-guest-btn" class="btn btn-secondary" onclick="enterGuestMode()" style="width: 100%; height: 45px; font-size: 15px; margin-top: 14px;" data-i18n="auth.guest_mode_button">游客模式 · 先逛逛</button>
+
+                <div id="auth-guest-hint" style="color: var(--text-secondary); font-size: 12px; text-align: center; margin-top: 14px; line-height: 1.5;" data-i18n="auth.guest_hint">游客模式下数据不会保存，刷新页面即清空；登录后可云端永久保留</div>
             </div>
 
             <div id="auth-recovery-view" style="display: none;">
