@@ -1614,6 +1614,104 @@ function initializeShoppingRegion() {
         console.warn('无法读取采购地区偏好:', error);
     }
     updateShoppingBudgetFields();
+    initProvinceSelect();
+}
+
+/* —— 自定义省份下拉：以隐藏原生 select 为值源，渲染可滚动、向下展开的浮层面板 —— */
+function initProvinceSelect() {
+    const select = document.getElementById('shopping-province');
+    const wrap = document.getElementById('shopping-province-wrap');
+    const trigger = document.getElementById('shopping-province-trigger');
+    const menu = document.getElementById('shopping-province-menu');
+    if (!select || !wrap || !trigger || !menu) return;
+
+    // 渲染选项（根据 select.options 动态生成，兼容 i18n 英文切换）
+    function renderOptions() {
+        menu.innerHTML = '';
+        Array.from(select.options).forEach(option => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'fg-select-option';
+            btn.setAttribute('role', 'option');
+            btn.dataset.value = option.value || '';
+            btn.textContent = option.textContent;
+            btn.addEventListener('click', () => {
+                select.value = option.value || '';
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                syncTrigger();
+                closeMenu();
+            });
+            menu.appendChild(btn);
+        });
+    }
+
+    // 同步触发器显示文本与选中态
+    function syncTrigger() {
+        const valueEl = trigger.querySelector('.fg-select-value');
+        const selected = select.value || '';
+        let displayText = '';
+        Array.from(select.options).forEach(o => {
+            if ((o.value || '') === selected) displayText = o.textContent;
+        });
+        if (!displayText && !selected) {
+            const ph = select.options[0] ? select.options[0].textContent : '';
+            valueEl.textContent = ph || '请选择省、自治区或直辖市';
+            valueEl.classList.add('is-placeholder');
+        } else {
+            valueEl.textContent = displayText || selected;
+            valueEl.classList.remove('is-placeholder');
+        }
+        // 选中态高亮
+        menu.querySelectorAll('.fg-select-option').forEach(btn => {
+            btn.classList.toggle('is-selected', (btn.dataset.value || '') === selected);
+            btn.setAttribute('aria-selected', String((btn.dataset.value || '') === selected));
+        });
+    }
+
+    function openMenu() {
+        wrap.classList.add('open');
+        trigger.setAttribute('aria-expanded', 'true');
+        syncTrigger();
+        // 滚动到选中项
+        const sel = menu.querySelector('.fg-select-option.is-selected');
+        if (sel) sel.scrollIntoView({ block: 'nearest' });
+    }
+
+    function closeMenu() {
+        wrap.classList.remove('open');
+        trigger.setAttribute('aria-expanded', 'false');
+    }
+
+    trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (select.disabled) return;
+        wrap.classList.contains('open') ? closeMenu() : openMenu();
+    });
+
+    // 键盘支持：Enter/Space 展开，Escape 关闭
+    trigger.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (select.disabled) return;
+            openMenu();
+        } else if (e.key === 'Escape') {
+            closeMenu();
+        }
+    });
+
+    // 点击面板外部关闭
+    document.addEventListener('click', (e) => {
+        if (!wrap.contains(e.target)) closeMenu();
+    });
+
+    // 当外部逻辑改了 select.value / option 文本（英文切换、restore 等），同步 UI
+    const observer = new MutationObserver(() => { renderOptions(); syncTrigger(); });
+    observer.observe(select, { attributes: true, childList: true, subtree: true, characterData: true });
+    // select 自身的 change 事件（表单/预算逻辑触发时）也同步
+    select.addEventListener('change', () => { syncTrigger(); });
+
+    renderOptions();
+    syncTrigger();
 }
 
 function updateShoppingProvinceLabels() {
@@ -1624,6 +1722,7 @@ function updateShoppingProvinceLabels() {
         if (!option.value) return;
         option.textContent = isEnglish && option.dataset.en ? option.dataset.en : option.value;
     });
+    // 同步刷新自定义下拉面板：改变 select 内容会触发 MutationObserver 重渲染
 }
 
 function updateShoppingBudgetFields() {

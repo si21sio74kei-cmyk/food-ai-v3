@@ -125,15 +125,29 @@ function switchAuthTab(mode) {
     const submitBtn = document.getElementById('auth-submit-btn');
     const passwordInput = document.getElementById('auth-password');
     const forgotButton = document.getElementById('auth-forgot-btn');
+    // 使用 CSS 变量而非硬编码色值，保证深色模式一致
+    const activeBg = 'var(--card-bg)';
+    const activeShadow = 'var(--shadow-sm)';
+    const activeColor = 'var(--text-primary)';
+    const idleBg = 'transparent';
+    const idleColor = 'var(--text-secondary)';
     if (mode === 'login') {
-        loginTab.style.background = 'white';
-        registerTab.style.background = 'transparent';
+        loginTab.style.background = activeBg;
+        loginTab.style.boxShadow = activeShadow;
+        loginTab.style.color = activeColor;
+        registerTab.style.background = idleBg;
+        registerTab.style.boxShadow = 'none';
+        registerTab.style.color = idleColor;
         submitBtn.textContent = window.i18n ? window.i18n.t('auth.login_button') : '🔑 登录';
         if (passwordInput) passwordInput.autocomplete = 'current-password';
         if (forgotButton) forgotButton.style.display = 'block';
     } else {
-        registerTab.style.background = 'white';
-        loginTab.style.background = 'transparent';
+        registerTab.style.background = activeBg;
+        registerTab.style.boxShadow = activeShadow;
+        registerTab.style.color = activeColor;
+        loginTab.style.background = idleBg;
+        loginTab.style.boxShadow = 'none';
+        loginTab.style.color = idleColor;
         submitBtn.textContent = window.i18n ? window.i18n.t('auth.register_button') : '✨ 创建账号';
         if (passwordInput) passwordInput.autocomplete = 'new-password';
         if (forgotButton) forgotButton.style.display = 'none';

@@ -6,43 +6,52 @@
    [data-theme="dark"]（见 enhancements.css）。组件样式只写一次，不再叠加。
    ========================================================================== */
 
+/* ============================ 0. Web 字体 ============================ */
+/* 霞鹜文楷（LXGW WenKai）—— 手写温度感，契合「家庭温暖」定位；
+   字体文件通过 index.html 中的 <link> 预加载引入（jsdelivr CDN 分片）。
+   此处仅定义 font-family 别名，font-display: swap 由 @import 保证文字立即可见、
+   字体异步替换，离线/网差自动回退到系统字体。 */
+
 /* ============================ 1. 设计令牌 ============================ */
 :root {
-    /* —— 品牌色（食物 + 森林）—— */
-    --primary:          #2D3A2B;   /* 主色：深森林绿 */
-    --primary-light:    #4A5D47;
-    --primary-strong:   #253026;   /* 更深的强调（标题/选中态） */
-    --primary-soft:     rgba(45, 58, 43, 0.06);
+    /* —— 品牌色（食物 + 森林）——
+       主色采用带青调、更鲜活的森林绿，契合「绿色环保」；
+       辅助/强调色用暖橙与大地棕，呼应「食物 + 家庭温暖」。 */
+    --primary:          #3E6B4F;   /* 主色：鼠尾草森林绿 */
+    --primary-light:    #5A8768;
+    --primary-strong:   #2F543C;   /* 更深的强调（标题/选中态） */
+    --primary-soft:     rgba(62, 107, 79, 0.08);
 
-    --secondary:        #A67C52;   /* 辅助色：暖棕（食物） */
-    --secondary-light:  #C9A87C;
-    --accent:           #D4A574;   /* 强调色：金麦 */
+    --secondary:        #C97B3D;   /* 辅助色：暖橙（食物/食欲） */
+    --secondary-light:  #E0A26A;
+    --accent:           #F2A65A;   /* 强调色：金麦橙 */
+    --earth:            #A67C52;   /* 大地棕（稳重点缀） */
 
     /* —— 中性背景 —— */
-    --bg:               #FAF9F7;   /* 页面底色 */
-    --bg-grid-line:     rgba(45, 58, 43, 0.025);  /* 背景网格线 */
+    --bg:               #F7F9F6;   /* 页面底色：带一点绿调的清透白 */
+    --bg-grid-line:     rgba(62, 107, 79, 0.03);  /* 背景网格线 */
     --card-bg:          #FFFFFF;   /* 卡片底 */
-    --card-bg-warm:     #FFFEFB;   /* 暖白卡片 */
-    --card-bg-muted:    #FBFAF6;   /* 次级/结果区底 */
-    --surface-hover:    #F1EFEA;   /* 悬停底 */
+    --card-bg-warm:     #FFFDF9;   /* 暖白卡片 */
+    --card-bg-muted:    #F3F7F2;   /* 次级/结果区底 */
+    --surface-hover:    #EDF2EC;   /* 悬停底 */
 
     /* —— 边框 —— */
-    --border:           rgba(45, 58, 43, 0.10);
-    --border-strong:    rgba(45, 58, 43, 0.16);
-    --border-focus:     rgba(45, 58, 43, 0.42);
+    --border:           rgba(62, 107, 79, 0.12);
+    --border-strong:    rgba(62, 107, 79, 0.20);
+    --border-focus:     rgba(62, 107, 79, 0.45);
 
     /* —— 文字 —— */
-    --text-primary:     #1A1A1A;
-    --text-secondary:   #5A5A5A;
-    --text-muted:       #8A8A8A;
+    --text-primary:     #1C2A21;
+    --text-secondary:   #55685C;
+    --text-muted:       #85948A;
     --text-invert:      #FFFFFF;   /* 深色底上的文字 */
-    --text-on-brand:    #FFFEFB;   /* 主色底上的文字 */
+    --text-on-brand:    #FBFDFB;   /* 主色底上的文字 */
 
     /* —— 功能色 —— */
-    --danger:  #E74C3C;
-    --success: #27AE60;
-    --warning: #F39C12;
-    --info:    #3498DB;
+    --danger:  #E05C4A;
+    --success: #2F9E5B;
+    --warning: #E89B2D;
+    --info:    #3B82C4;
 
     /* —— 阴影（分层克制）—— */
     --shadow-sm:    0 1px 2px rgba(20, 24, 20, 0.05);
@@ -66,10 +75,15 @@
     --space-6: 24px;
     --space-8: 32px;
 
-    /* —— 字体 —— */
-    --font-sans:  -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    /* —— 字体 ——
+       brand 用于标题/Logo（更具个性），sans 用于正文；
+       网差/离线时自动回退到系统黑体，不影响可用性。 */
+    --font-sans:  'LXGW WenKai Screen', 'Noto Sans SC', -apple-system,
+                  BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
                   'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
     --font-serif: 'Georgia', 'Times New Roman', 'Noto Serif SC', serif;
+    --font-brand: 'LXGW WenKai', 'LXGW WenKai Screen', 'Noto Serif SC',
+                  'STSong', 'SimSun', serif;
 
     /* —— 动效 —— */
     --ease:       cubic-bezier(0.16, 1, 0.3, 1);
@@ -146,8 +160,8 @@ button {
     display: inline-flex;
     align-items: center;
     gap: 10px;
-    font-family: var(--font-sans);
-    font-size: 18px;
+    font-family: var(--font-brand);
+    font-size: 19px;
     font-weight: 700;
     color: var(--text-primary);
     letter-spacing: 0;
@@ -241,7 +255,7 @@ button {
 }
 
 .card-title {
-    font-family: var(--font-sans);
+    font-family: var(--font-brand);
     font-size: 18px;
     font-weight: 700;
     color: var(--text-primary);
@@ -280,9 +294,9 @@ button {
 }
 
 .welcome-title {
-    font-family: var(--font-sans);
+    font-family: var(--font-brand);
     font-size: 34px;
-    font-weight: 750;
+    font-weight: 700;
     letter-spacing: 0;
     line-height: 1.2;
     max-width: 680px;
@@ -332,15 +346,15 @@ button {
 }
 
 .stat-card {
-    background: #283226;
+    background: #2F543C;
     border-radius: var(--radius-lg);
     padding: 22px;
     color: var(--text-on-brand);
     box-shadow: var(--shadow-sm);
 }
 
-.stat-card:nth-child(2) { background: #4F594C; }
-.stat-card:nth-child(3) { background: #7A684F; }
+.stat-card:nth-child(2) { background: #4E7A5B; }
+.stat-card:nth-child(3) { background: #A6713F; }
 
 .stat-value {
     font-family: var(--font-sans);
@@ -375,7 +389,7 @@ button {
 .input-field {
     width: 100%;
     padding: 13px 14px;
-    border: 1px solid rgba(45, 58, 43, 0.14);
+    border: 1px solid rgba(62, 107, 79, 0.16);
     border-radius: var(--radius);
     font-size: 15px;
     background: var(--card-bg-warm);
@@ -437,7 +451,7 @@ button {
     display: block;
     min-height: 58px;
     padding: 13px 14px;
-    border: 1px solid rgba(45, 58, 43, 0.12);
+    border: 1px solid rgba(62, 107, 79, 0.12);
     border-radius: 10px;
     background: var(--card-bg-warm);
     color: var(--text-secondary);
@@ -455,9 +469,9 @@ button {
 }
 
 .radio-item input[type="radio"]:checked + .radio-label {
-    background: #253026;   /* 深色背景，避免白底白字 */
+    background: var(--primary-strong);   /* 深色背景，避免白底白字 */
     color: var(--text-on-brand);
-    border-color: #253026;
+    border-color: var(--primary-strong);
 }
 
 .radio-item input[type="radio"]:checked + .radio-label small {
@@ -527,14 +541,14 @@ button {
     bottom: 18px;
     left: 50%;
     transform: translateX(-50%);
-    height: 60px;
+    height: 64px;
     width: calc(100% - 40px);
     max-width: 680px;
     background: color-mix(in srgb, var(--card-bg-warm) 92%, transparent);
     backdrop-filter: blur(20px) saturate(160%);
     -webkit-backdrop-filter: blur(20px) saturate(160%);
     border: 1px solid var(--border);
-    border-radius: 16px;
+    border-radius: 18px;
     box-shadow: 0 10px 30px rgba(24, 28, 24, 0.11);
     display: flex;
     justify-content: space-around;
@@ -545,7 +559,7 @@ button {
 
 .tab-item {
     flex: 1 1 0;
-    min-height: 46px;
+    min-height: 48px;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -554,53 +568,57 @@ button {
     gap: 3px;
     cursor: pointer;
     border: 0;
-    border-radius: 11px;
+    border-radius: 13px;
     background: transparent;
     color: var(--text-secondary);
     padding: 6px 1px;
-    transition: background var(--dur-fast) ease;
+    transition: background var(--dur-fast) ease, transform var(--dur-fast) var(--ease);
 }
 
 .tab-icon {
-    font-size: 0;
+    font-size: 20px;   /* 显示 emoji 图标（原 font-size:0 把图标隐藏了） */
     line-height: 1;
+    filter: saturate(0.85);
+    transition: transform var(--dur-fast) var(--ease), filter var(--dur-fast) ease;
 }
 
+/* 编号角标已不再需要，emoji 图标本身即视觉焦点 */
 .tab-icon::after {
-    display: block;
-    font-size: 11px;
-    line-height: 1;
-    font-weight: 750;
-    color: var(--text-muted);
+    display: none;
 }
-
-.tab-item:nth-child(1) .tab-icon::after { content: '01'; }
-.tab-item:nth-child(2) .tab-icon::after { content: '02'; }
-.tab-item:nth-child(3) .tab-icon::after { content: '03'; }
-.tab-item:nth-child(4) .tab-icon::after { content: '04'; }
-.tab-item:nth-child(5) .tab-icon::after { content: '05'; }
-.tab-item:nth-child(6) .tab-icon::after { content: '06'; }
-.tab-item:nth-child(7) .tab-icon::after { content: '07'; }
 
 .tab-label {
     font-size: 10.5px;
     color: var(--text-muted);
     line-height: 1.15;
     white-space: nowrap;
+    font-weight: 500;
 }
 
 .tab-item.active {
     background: var(--primary-soft);
 }
 
-.tab-item.active .tab-icon::after,
+.tab-item.active .tab-icon {
+    filter: none;
+    transform: translateY(-1px) scale(1.12);
+}
+
 .tab-item.active .tab-label {
-    color: var(--text-primary);
-    font-weight: 600;
+    color: var(--primary-strong);
+    font-weight: 700;
 }
 
 .tab-item:hover {
     background: var(--primary-soft);
+}
+
+.tab-item:hover .tab-icon {
+    transform: translateY(-1px);
+}
+
+.tab-item:active {
+    transform: scale(0.96);
 }
 
 /* ============================ 12. 加载与进度 ============================ */
@@ -1111,7 +1129,7 @@ button {
 .intake-table input {
     box-sizing: border-box;
     min-height: 34px;
-    border: 1px solid rgba(45, 58, 43, 0.14);
+    border: 1px solid rgba(62, 107, 79, 0.16);
     border-radius: 6px;
     background: #fff;
 }
@@ -1560,8 +1578,9 @@ button {
         align-items: center;
         justify-content: center;
         flex: 0 0 24px;
-        font-size: 15px;
-        filter: grayscale(1) opacity(0.72);
+        font-size: 16px;
+        filter: saturate(0.9) opacity(0.85);
+        transition: transform var(--dur-fast) var(--ease), filter var(--dur-fast) ease;
     }
 
     .tab-icon::after {
@@ -1575,10 +1594,15 @@ button {
         color: var(--text-secondary);
     }
 
+    .tab-item:hover .tab-icon {
+        filter: none;
+        transform: translateX(1px);
+    }
+
     .tab-item.active {
         background: var(--primary-strong);
         border-color: var(--primary-strong);
-        box-shadow: 0 5px 14px rgba(37, 48, 38, 0.16);
+        box-shadow: 0 5px 14px rgba(47, 84, 60, 0.22);
     }
 
     .tab-item.active .tab-label,

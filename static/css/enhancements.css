@@ -6,31 +6,32 @@
 
 /* ============================ 深色主题变量 ============================ */
 [data-theme="dark"] {
-    --primary:          #8DB580;
-    --primary-light:    #A5C899;
-    --primary-strong:   #7BA66E;
-    --primary-soft:     rgba(141, 181, 128, 0.12);
+    --primary:          #7FBF8F;
+    --primary-light:    #9AD2A7;
+    --primary-strong:   #6AAE7C;
+    --primary-soft:     rgba(127, 191, 143, 0.14);
 
-    --secondary:        #D4A574;
-    --secondary-light:  #E2BE96;
-    --accent:           #D4A574;
+    --secondary:        #E89B5C;
+    --secondary-light:  #F0B986;
+    --accent:           #F2A65A;
+    --earth:            #C9A87C;
 
-    --bg:               #121813;
-    --bg-grid-line:     rgba(212, 165, 116, 0.04);
-    --card-bg:          #1B231C;
-    --card-bg-warm:     #1B231C;
-    --card-bg-muted:    #171F18;
-    --surface-hover:    #232D24;
+    --bg:               #101712;
+    --bg-grid-line:     rgba(127, 191, 143, 0.05);
+    --card-bg:          #17201A;
+    --card-bg-warm:     #17201A;
+    --card-bg-muted:    #131B16;
+    --surface-hover:    #1F2A23;
 
-    --border:           rgba(212, 165, 116, 0.18);
-    --border-strong:    rgba(212, 165, 116, 0.30);
-    --border-focus:     rgba(141, 181, 128, 0.50);
+    --border:           rgba(127, 191, 143, 0.18);
+    --border-strong:    rgba(127, 191, 143, 0.30);
+    --border-focus:     rgba(127, 191, 143, 0.52);
 
-    --text-primary:     #F2EFEA;
-    --text-secondary:   #C5C0B6;
-    --text-muted:       #9A958B;
-    --text-invert:      #121813;
-    --text-on-brand:    #F7F5F0;
+    --text-primary:     #EAF3EC;
+    --text-secondary:   #C2D0C6;
+    --text-muted:       #93A498;
+    --text-invert:      #101712;
+    --text-on-brand:    #0E1510;
 
     --danger:  #F07167;
     --success: #66B57D;
@@ -45,40 +46,40 @@
 
 [data-theme="dark"] body {
     background:
-        linear-gradient(rgba(212, 165, 116, 0.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(212, 165, 116, 0.04) 1px, transparent 1px),
+        linear-gradient(rgba(127, 191, 143, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(127, 191, 143, 0.05) 1px, transparent 1px),
         var(--bg);
     background-size: 28px 28px;
     background-attachment: fixed;
 }
 
 /* —— 统计卡片：深色模式下改用偏亮的森林色系（浅色模式是深色底）—— */
-[data-theme="dark"] .stat-card { background: #2A352B; }
-[data-theme="dark"] .stat-card:nth-child(2) { background: #4A5548; }
-[data-theme="dark"] .stat-card:nth-child(3) { background: #6B5A43; }
+[data-theme="dark"] .stat-card { background: #24322A; }
+[data-theme="dark"] .stat-card:nth-child(2) { background: #3D4F43; }
+[data-theme="dark"] .stat-card:nth-child(3) { background: #594F3C; }
 
 /* —— 输入/表格控件底色 —— */
 [data-theme="dark"] .input-field,
 [data-theme="dark"] textarea.input-field,
 [data-theme="dark"] select.input-field {
-    background: #141B15;
+    background: #111915;
     color: var(--text-primary);
-    border-color: rgba(212, 165, 116, 0.26);
+    border-color: rgba(127, 191, 143, 0.26);
 }
 
 [data-theme="dark"] .input-field::placeholder {
-    color: #8E8A80;
+    color: #8E9A91;
 }
 
 [data-theme="dark"] .intake-table select,
 [data-theme="dark"] .intake-table input {
-    background: #141B15;
-    border-color: rgba(212, 165, 116, 0.26);
+    background: #111915;
+    border-color: rgba(127, 191, 143, 0.26);
 }
 
 /* —— 滑块轨道 —— */
 [data-theme="dark"] .slider {
-    background: #3A4238;
+    background: #354139;
 }
 
 /* —— 状态徽章 / 保质期徽章反色 —— */
@@ -107,16 +108,181 @@
 
 /* —— 启动遮罩 / 加载背景 —— */
 [data-theme="dark"] #app-loading {
-    background: #121813 !important;
+    background: #101712 !important;
 }
 
 /* —— 聊天消息区（若存在）—— */
 [data-theme="dark"] #chat-messages {
-    background: #141B15;
-    border-color: rgba(212, 165, 116, 0.18);
+    background: #111915;
+    border-color: rgba(127, 191, 143, 0.18);
 }
 
 /* —— 表格悬停 —— */
 [data-theme="dark"] tr:hover {
-    background: rgba(212, 165, 116, 0.06);
+    background: rgba(127, 191, 143, 0.06);
+}
+
+/* ==========================================================================
+   自定义省份下拉（fg-select）：向下展开、可滚动、选中高亮，避免原生 select
+   方向不可控 / 被顶栏与弹层遮挡的问题。原生 select 通过 .visually-hidden 保留
+   作为值源，现有 JS 读写逻辑不受影响。
+   ========================================================================== */
+
+/* 屏幕阅读器可读、视觉隐藏（保留布局与可聚焦语义的最小实现） */
+.visually-hidden {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+.fg-select {
+    position: relative;
+    width: 100%;
+}
+
+.fg-select-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    background: var(--card-bg);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 14.5px;
+    font-family: var(--font-sans);
+    cursor: pointer;
+    text-align: left;
+    transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+.fg-select-trigger:hover {
+    border-color: var(--border-strong);
+}
+
+.fg-select-trigger:focus-visible {
+    outline: 2px solid var(--secondary);
+    outline-offset: 2px;
+}
+
+.fg-select.open .fg-select-trigger {
+    border-color: var(--border-focus);
+    box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.fg-select-value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fg-select-value.is-placeholder {
+    color: var(--text-muted);
+}
+
+.fg-select-caret {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    transition: transform var(--dur-fast) var(--ease);
+}
+
+.fg-select.open .fg-select-caret {
+    transform: rotate(180deg);
+}
+
+/* 下拉面板：向下展开 */
+.fg-select-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    max-height: 260px;
+    overflow-y: auto;
+    background: var(--card-bg);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-hover);
+    z-index: 1200;
+    padding: 6px;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-6px);
+    transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), visibility var(--dur-fast);
+}
+
+.fg-select.open .fg-select-menu {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+.fg-select-option {
+    display: block;
+    width: 100%;
+    padding: 9px 12px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 14px;
+    font-family: var(--font-sans);
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.fg-select-option:hover {
+    background: var(--surface-hover);
+}
+
+.fg-select-option.is-selected {
+    background: var(--primary-soft);
+    color: var(--primary-strong);
+    font-weight: 600;
+}
+
+.fg-select-option.is-selected::after {
+    content: ' ✓';
+    color: var(--success);
+    font-weight: 700;
+}
+
+[data-theme="dark"] .fg-select-trigger {
+    background: #111915;
+    border-color: rgba(127, 191, 143, 0.26);
+}
+
+[data-theme="dark"] .fg-select-menu {
+    background: #17201A;
+    border-color: rgba(127, 191, 143, 0.30);
+}
+
+[data-theme="dark"] .fg-select-option.is-selected {
+    background: var(--primary-soft);
+    color: var(--primary-light);
+}
+
+/* 下拉面板滚动条美化（WebKit） */
+.fg-select-menu::-webkit-scrollbar {
+    width: 8px;
+}
+
+.fg-select-menu::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+}
+
+.fg-select-menu::-webkit-scrollbar-thumb:hover {
+    background: var(--border-focus);
 }

@@ -828,7 +828,7 @@ class TestFrontendMarkup(unittest.TestCase):
         html = self._read_index()
         self.assertRegex(
             html,
-            r'\.radio-item input\[type="radio"\]:checked \+ \.radio-label \{[^}]*background:\s*#253026;'
+            r'\.radio-item input\[type="radio"\]:checked \+ \.radio-label \{[^}]*background:\s*var\(--primary-strong\);'
         )
 
     def test_senior_friendly_guided_homepage_exists(self):

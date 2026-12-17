@@ -145,22 +145,22 @@
     const ctx = canvas.getContext('2d');
 
     // Warm paper background
-    ctx.fillStyle = '#FAF9F7';
+    ctx.fillStyle = '#F7F9F6';
     ctx.fillRect(0, 0, width, height);
 
     // Top editorial forest header
-    ctx.fillStyle = '#2D3A2B';
+    ctx.fillStyle = '#3E6B4F';
     ctx.fillRect(0, 0, width, 168);
 
     // Subtle warm ochre rule
-    ctx.fillStyle = '#C9A87C';
+    ctx.fillStyle = '#E0A26A';
     ctx.fillRect(0, 168, width, 5);
 
-    ctx.fillStyle = '#FAF9F7';
+    ctx.fillStyle = '#F7F9F6';
     ctx.font = 'bold 38px Georgia, "Times New Roman", serif';
     ctx.fillText('FoodGuardian AI', pad, 76);
 
-    ctx.fillStyle = '#E8D5B7';
+    ctx.fillStyle = '#EBDCC2';
     ctx.font = '21px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.fillText(
       isEn ? 'Zero-Waste Smart Recipe Card' : '零浪费智能环保食谱卡片',
@@ -169,14 +169,14 @@
     );
 
     const dateStr = new Date().toLocaleDateString(isEn ? 'en-US' : 'zh-CN');
-    ctx.fillStyle = '#C9A87C';
+    ctx.fillStyle = '#E0A26A';
     ctx.font = '18px monospace';
     ctx.fillText(dateStr, width - pad - ctx.measureText(dateStr).width, 76);
 
     // Eco metrics strip
     const stripY = 198;
     ctx.fillStyle = '#FFFFFF';
-    ctx.strokeStyle = 'rgba(45, 58, 43, 0.14)';
+    ctx.strokeStyle = 'rgba(62, 107, 79, 0.16)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.roundRect(pad, stripY, contentWidth, 64, 12);
@@ -186,7 +186,7 @@
     const ecoMetrics = isEn
       ? [`Waste Saved: ${waste}`, `Water Saved: ${water}`, `CO2 Reduced: ${co2}`]
       : [`减少浪费 ${waste}`, `节约用水 ${water}`, `减少碳排 ${co2}`];
-    ctx.fillStyle = '#2D3A2B';
+    ctx.fillStyle = '#3E6B4F';
     ctx.font = '600 20px "PingFang SC", "Microsoft YaHei", sans-serif';
     const colW = contentWidth / 3;
     ecoMetrics.forEach((label, idx) => {
@@ -197,7 +197,7 @@
     // Main recipe body card
     const cardY = 284;
     ctx.fillStyle = '#FFFFFF';
-    ctx.strokeStyle = 'rgba(45, 58, 43, 0.12)';
+    ctx.strokeStyle = 'rgba(62, 107, 79, 0.14)';
     ctx.beginPath();
     ctx.roundRect(pad, cardY, contentWidth, bodyHeight, 14);
     ctx.fill();
