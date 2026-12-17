@@ -7,9 +7,10 @@
    ========================================================================== */
 
 /* ============================ 0. Web 字体 ============================ */
-/* 霞鹜文楷（LXGW WenKai）—— 手写温度感，契合「家庭温暖」定位；
+/* 霞鹜文楷（LXGW WenKai，标准版 + Screen 屏幕版）—— 手写温度感，契合「家庭温暖」定位，
+   用于标题/Logo/品牌文字；思源黑体（Noto Sans SC）用于正文，清晰易读。
    字体文件通过 index.html 中的 <link> 预加载引入（jsdelivr CDN 分片）。
-   此处仅定义 font-family 别名，font-display: swap 由 @import 保证文字立即可见、
+   此处仅定义 font-family 别名，font-display: swap 保证文字立即可见、
    字体异步替换，离线/网差自动回退到系统字体。 */
 
 /* ============================ 1. 设计令牌 ============================ */
@@ -76,12 +77,13 @@
     --space-8: 32px;
 
     /* —— 字体 ——
-       brand 用于标题/Logo（更具个性），sans 用于正文；
-       网差/离线时自动回退到系统黑体，不影响可用性。 */
-    --font-sans:  'LXGW WenKai Screen', 'Noto Sans SC', -apple-system,
-                  BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-                  'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
-    --font-serif: 'Georgia', 'Times New Roman', 'Noto Serif SC', serif;
+       brand 用于标题/Logo（霞鹜文楷，手写温度感，契合「家庭温暖」）；
+       sans 用于正文（系统黑体栈，跨平台清晰易读，零加载成本）；
+       网差/离线时所有字体均自动回退系统字体。 */
+    --font-sans:  -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+                  'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC',
+                  'LXGW WenKai Screen', sans-serif;
+    --font-serif: 'LXGW WenKai', 'Noto Serif SC', 'STSong', 'SimSun', serif;
     --font-brand: 'LXGW WenKai', 'LXGW WenKai Screen', 'Noto Serif SC',
                   'STSong', 'SimSun', serif;
 
