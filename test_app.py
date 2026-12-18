@@ -1095,6 +1095,10 @@ class FakeSupabaseDB:
                     if user['id'] == uid:
                         user.update(json_body or {})
                 return []
+            if method == 'DELETE':
+                uid = params.get('id', 'eq.')[3:]
+                self.users = [u for u in self.users if u['id'] != uid]
+                return []
         if path == 'user_data':
             if method == 'GET':
                 uid = params.get('user_id', 'eq.')[3:]
@@ -1104,6 +1108,10 @@ class FakeSupabaseDB:
                 for row in json_body:
                     self.user_data[row['user_id']] = row.get('data', {})
                 return [dict(r) for r in json_body]
+            if method == 'DELETE':
+                uid = params.get('user_id', 'eq.')[3:]
+                self.user_data.pop(uid, None)
+                return []
         if path == 'intake_records':
             if method == 'GET':
                 uid = params.get('user_id', 'eq.')[3:]
@@ -1370,6 +1378,42 @@ class TestAuthSystem(unittest.TestCase):
 
         other.post('/api/auth/logout')
         self.assertIsNone(other.get('/api/auth/me').get_json()['user'])
+
+    def test_delete_account_success(self):
+        """注销账号：密码正确 → 删除账号与全部数据，会话清除，无法再登录"""
+        self.client.post('/api/auth/register', json={'username': 'bye_user', 'password': 'secret123'})
+        # 确认账号与数据已存在
+        self.assertIsNotNone(self.client.get('/api/auth/me').get_json()['user'])
+        self.assertIn('bye_user', [u['username'] for u in self.fake_db.users])
+
+        resp = self.client.post('/api/auth/delete', json={'password': 'secret123'})
+        self.assertTrue(resp.get_json()['success'])
+        # 会话已清除
+        self.assertIsNone(self.client.get('/api/auth/me').get_json()['user'])
+        # 云端账号已删除
+        self.assertNotIn('bye_user', [u['username'] for u in self.fake_db.users])
+        # 注销后无法再登录
+        other = fga.app.test_client()
+        relogin = other.post('/api/auth/login', json={'username': 'bye_user', 'password': 'secret123'})
+        self.assertFalse(relogin.get_json()['success'])
+
+    def test_delete_account_wrong_password_rejected(self):
+        """注销账号：密码错误 → 拒绝删除，账号与数据保留"""
+        self.client.post('/api/auth/register', json={'username': 'keep_user', 'password': 'secret123'})
+        resp = self.client.post('/api/auth/delete', json={'password': 'wrongpass'})
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(resp.get_json()['success'])
+        # 账号仍存在
+        self.assertIn('keep_user', [u['username'] for u in self.fake_db.users])
+        # 会话未清除
+        self.assertIsNotNone(self.client.get('/api/auth/me').get_json()['user'])
+
+    def test_delete_account_requires_login(self):
+        """注销账号：未登录 → 401 拒绝"""
+        other = fga.app.test_client()
+        resp = other.post('/api/auth/delete', json={'password': 'secret123'})
+        self.assertEqual(resp.status_code, 401)
+        self.assertFalse(resp.get_json()['success'])
 
     def test_session_expires_after_three_inactive_days(self):
         """账号连续 3 天无活动 → 自动退出并返回明确过期标记"""

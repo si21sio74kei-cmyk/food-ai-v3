@@ -406,6 +406,54 @@ def local_update_credentials(user_id, password_hash=None, recovery_hash=None):
             conn.close()
 
 
+def local_delete_user(user_id):
+    """删除本地账号及其全部数据（users + user_data + intake_records）。
+
+    三张表均带 ON DELETE CASCADE 外键，但这里显式逐表删除以双保险，
+    避免旧库外键未生效时留下孤儿数据。
+    """
+    if not is_local_auth_enabled():
+        return False
+    conn = None
+    try:
+        conn = local_db_connect()
+        conn.execute('DELETE FROM intake_records WHERE user_id = ?', (user_id,))
+        conn.execute('DELETE FROM user_data WHERE user_id = ?', (user_id,))
+        conn.execute('DELETE FROM users WHERE id = ?', (user_id,))
+        conn.commit()
+        return True
+    except Exception as exc:
+        if conn:
+            conn.rollback()
+        log_warn('%s', f'⚠️ [LocalDB] 删除账号失败: {exc}')
+        return False
+    finally:
+        if conn:
+            conn.close()
+
+
+def delete_user(user_id, backend):
+    """删除账号及其全部数据（本地 SQLite 或云端 Supabase）。
+
+    返回 True 表示删除成功；False 表示失败。开发者管理账号与用户自注销共用此入口。
+    """
+    if backend == 'local':
+        return local_delete_user(user_id)
+
+    # 云端 Supabase：先删关联数据表，再删 users（顺序与注册/写入一致）
+    ok = True
+    if _rt_db_request('DELETE', 'intake_records',
+                      params={'user_id': f'eq.{user_id}'}) is None:
+        ok = False
+    if _rt_db_request('DELETE', 'user_data',
+                      params={'user_id': f'eq.{user_id}'}) is None:
+        ok = False
+    if _rt_db_request('DELETE', 'users',
+                      params={'id': f'eq.{user_id}'}) is None:
+        ok = False
+    return ok
+
+
 def local_ensure_user_data_row(user_id, username):
     """确保本地账号有一行数据。"""
     if local_load_user_data(user_id) is not None:
@@ -865,6 +913,7 @@ __all__ = [
     'compact_user_storage',
     'db_request',
     'default_user_data',
+    'delete_user',
     'ensure_user_data_row',
     'generate_recovery_code',
     'get_auth_lock_remaining',
@@ -878,6 +927,7 @@ __all__ = [
     'load_data',
     'local_create_user',
     'local_db_connect',
+    'local_delete_user',
     'local_ensure_user_data_row',
     'local_get_user_by_username',
     'local_load_intake_records',

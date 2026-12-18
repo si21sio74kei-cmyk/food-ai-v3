@@ -12,6 +12,7 @@ from ..storage import (
     clear_auth_failures,
     compact_user_storage,
     db_request,
+    delete_user,
     ensure_user_data_row,
     generate_recovery_code,
     get_auth_lock_remaining,
@@ -226,6 +227,45 @@ def auth_logout():
     compact_user_storage(session.get('user_id'), get_current_auth_backend())
     session.clear()
     return jsonify({'success': True})
+
+
+@bp.route('/api/auth/delete', methods=['POST'])
+def auth_delete():
+    """注销账号：删除当前登录账号及其全部数据（需密码二次确认）。
+
+    用户可自主注销；开发者在本地 SQLite 环境同样走此接口（或直接操作数据库）。
+    """
+    user = get_current_user()
+    if not user:
+        return jsonify({'success': False, 'error': '请先登录'}), 401
+
+    body = request.get_json(silent=True) or {}
+    password = body.get('password') or ''
+
+    # 二次确认：校验当前账号的密码，防止误触或 CSRF 滥删
+    backend = get_current_auth_backend()
+    username = session.get('username', '')
+    account = None
+    if backend == 'local':
+        account = local_get_user_by_username(username)
+    elif is_db_configured():
+        rows = rt('db_request', db_request)('GET', 'users', params={
+            'username': f'eq.{username}',
+            'select': 'id,username,password_hash'
+        })
+        if rows:
+            account = rows[0]
+
+    if not account or not check_password_hash(account.get('password_hash', ''), password):
+        return jsonify({'success': False, 'error': '密码错误，无法注销账号'}), 400
+
+    if not delete_user(user['id'], backend):
+        return jsonify({'success': False, 'error': '注销失败，数据库连接异常，请稍后重试'}), 503
+
+    clear_auth_failures(session.get('username', ''))
+    session.clear()
+    return jsonify({'success': True})
+
 
 @bp.route('/api/auth/me', methods=['GET'])
 def auth_me():

@@ -58,7 +58,15 @@
     "recovery_fields_required": "Complete all fields; the new password must be at least 6 characters",
     "password_reset_success": "Password reset. Sign in with your new password.",
     "error_too_many_attempts": "Too many failed attempts. Try again in 15 minutes.",
-    "error_recovery_invalid": "Account or recovery code is incorrect"
+    "error_recovery_invalid": "Account or recovery code is incorrect",
+    "delete_account_button": "Delete Account",
+    "delete_confirm_title": "Delete your account?",
+    "delete_confirm_desc": "This cannot be undone. Your account and all data (intake records, fridge, shopping preferences, etc.) will be permanently deleted",
+    "delete_password_placeholder": "Enter password to confirm",
+    "delete_confirm_button": "Delete Account",
+    "delete_password_required": "Enter your password to confirm deletion",
+    "delete_success": "Account deleted — all data permanently removed",
+    "cancel": "Cancel"
   },
   "home": {
     "welcome_title": "Don't Waste a Single Bite",

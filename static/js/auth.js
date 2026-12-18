@@ -79,6 +79,7 @@ function openAuthModal() {
     const loggedView = document.getElementById('auth-logged-view');
     const formView = document.getElementById('auth-form-view');
     document.getElementById('auth-recovery-view').style.display = 'none';
+    document.getElementById('auth-delete-view').style.display = 'none';
 
     // 🔐 强制登录模式（账号系统已启用且未登录）：隐藏关闭按钮 + 切换提示文案
     const forced = authEnabled && !currentUser;
@@ -239,6 +240,57 @@ function togglePasswordVisibility(inputId, button) {
     button.textContent = window.i18n
         ? window.i18n.t(shouldShow ? 'auth.hide_password' : 'auth.show_password')
         : (shouldShow ? '隐藏' : '显示');
+}
+
+// 🗑️ 注销账号：进入确认视图
+function openDeleteAccountView() {
+    document.getElementById('auth-logged-view').style.display = 'none';
+    document.getElementById('auth-delete-view').style.display = 'block';
+    document.getElementById('auth-delete-error').textContent = '';
+    const pwInput = document.getElementById('auth-delete-password');
+    if (pwInput) pwInput.value = '';
+}
+
+function closeDeleteAccountView() {
+    document.getElementById('auth-delete-view').style.display = 'none';
+    document.getElementById('auth-logged-view').style.display = 'block';
+}
+
+async function submitDeleteAccount() {
+    const password = document.getElementById('auth-delete-password').value;
+    const errorEl = document.getElementById('auth-delete-error');
+    const confirmBtn = document.getElementById('auth-delete-confirm-btn');
+    if (!password) {
+        errorEl.textContent = window.i18n ? window.i18n.t('auth.delete_password_required') : '请输入密码以确认注销';
+        return;
+    }
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = window.i18n ? window.i18n.t('auth.processing') : '⏳ 处理中...';
+    try {
+        const response = await fetch('/api/auth/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password })
+        });
+        const result = await response.json();
+        if (result.success) {
+            currentUser = null;
+            isGuestMode = true;
+            updateAuthUI();
+            closeAuthModal();
+            showToast(window.i18n ? window.i18n.t('auth.delete_success') : '账号已注销，数据已永久删除');
+            await loadData();
+        } else {
+            errorEl.textContent = translateAuthError(result.error);
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = window.i18n ? window.i18n.t('auth.delete_confirm_button') : '确认注销';
+        }
+    } catch (err) {
+        console.error('❌ 注销请求失败:', err);
+        errorEl.textContent = window.i18n ? window.i18n.t('auth.error_network') : '网络错误，请稍后重试';
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = window.i18n ? window.i18n.t('auth.delete_confirm_button') : '确认注销';
+    }
 }
 
 function openRecoveryView() {

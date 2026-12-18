@@ -724,6 +724,20 @@
                 <div style="font-size: 18px; font-weight: 600; margin-bottom: 8px;" id="auth-logged-username"></div>
                 <div style="color: var(--text-secondary); font-size: 14px; margin-bottom: 20px; line-height: 1.5;" data-i18n="auth.cloud_sync_hint">您的数据已云端同步，换设备登录也能看到</div>
                 <button class="btn btn-primary" style="width: 100%; height: 45px;" onclick="handleLogout()" data-i18n="auth.logout_button">退出登录</button>
+                <button type="button" id="auth-delete-btn" onclick="openDeleteAccountView()" style="width: 100%; border: 0; background: transparent; color: var(--danger); padding: 12px 8px 2px; cursor: pointer; font-size: 14px;" data-i18n="auth.delete_account_button">注销账号</button>
+            </div>
+
+            <!-- 注销账号确认视图 -->
+            <div id="auth-delete-view" style="display: none;">
+                <div style="text-align: center; font-size: 32px; margin-bottom: 8px;">⚠️</div>
+                <div style="font-size: 16px; font-weight: 600; text-align: center; margin-bottom: 6px;" data-i18n="auth.delete_confirm_title">确认注销账号？</div>
+                <div style="color: var(--danger); font-size: 13px; text-align: center; margin-bottom: 16px; line-height: 1.6;" data-i18n="auth.delete_confirm_desc">此操作不可撤销，将永久删除你的账号及全部数据（摄入记录、冰箱、采购偏好等）</div>
+                <div style="margin-bottom: 8px;">
+                    <input type="password" id="auth-delete-password" class="input-field" style="width: 100%; box-sizing: border-box; padding: 14px 18px;" data-i18n-placeholder="auth.delete_password_placeholder" placeholder="输入密码以确认" autocomplete="current-password">
+                </div>
+                <div id="auth-delete-error" style="color: var(--danger); font-size: 13px; min-height: 20px; margin-bottom: 8px;"></div>
+                <button class="btn" id="auth-delete-confirm-btn" onclick="submitDeleteAccount()" style="width: 100%; height: 45px; font-size: 16px; background: var(--danger); color: #fff; border: none; border-radius: 10px; cursor: pointer; font-weight: 600;" data-i18n="auth.delete_confirm_button">确认注销</button>
+                <button type="button" onclick="closeDeleteAccountView()" style="width: 100%; border: 0; background: transparent; color: var(--text-secondary); padding: 12px 8px 2px; cursor: pointer; font-size: 14px;" data-i18n="auth.cancel">取消</button>
             </div>
 
             <!-- 登录/注册表单视图 -->

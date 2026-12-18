@@ -1,5 +1,5 @@
 /* FoodGuardian AI Service Worker - Static Asset Caching Only */
-const CACHE_NAME = 'fgai-static-v3-4';
+const CACHE_NAME = 'fgai-static-v3-5';
 const PRECACHE_URLS = [
   '/static/css/main.css',
   '/static/css/enhancements.css',

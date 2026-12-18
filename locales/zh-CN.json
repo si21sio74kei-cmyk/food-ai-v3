@@ -58,7 +58,15 @@
     "recovery_fields_required": "请填写完整，新密码至少 6 位",
     "password_reset_success": "密码重设成功，请使用新密码登录",
     "error_too_many_attempts": "失败次数过多，请 15 分钟后重试",
-    "error_recovery_invalid": "账号或恢复码不正确"
+    "error_recovery_invalid": "账号或恢复码不正确",
+    "delete_account_button": "注销账号",
+    "delete_confirm_title": "确认注销账号？",
+    "delete_confirm_desc": "此操作不可撤销，将永久删除你的账号及全部数据（摄入记录、冰箱、采购偏好等）",
+    "delete_password_placeholder": "输入密码以确认",
+    "delete_confirm_button": "确认注销",
+    "delete_password_required": "请输入密码以确认注销",
+    "delete_success": "账号已注销，数据已永久删除",
+    "cancel": "取消"
   },
   "home": {
     "welcome_title": "让每一口都不被浪费",
