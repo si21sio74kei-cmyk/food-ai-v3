@@ -9,8 +9,8 @@
   },
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/api/index"
+      "source": "/:path*",
+      "destination": "/api/index?__orig_path=/:path*"
     }
   ],
   "headers": [
