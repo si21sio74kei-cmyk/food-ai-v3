@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import threading
 import time
-
 from urllib.parse import urlparse
 
 from flask import g, jsonify, request, session
