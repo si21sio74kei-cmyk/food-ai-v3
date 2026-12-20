@@ -2,8 +2,18 @@
 name = "food-guardian-ai"
 version = "3.1.0"
 description = "FoodGuardian AI - 智能食谱与家庭环保助手 (Web版)"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 readme = "README.md"
+# Vercel 检测到 pyproject.toml 时会以本文件的 dependencies 作为安装来源，
+# 并优先于 requirements.txt。这里必须与 requirements.txt 保持一致，
+# 否则线上函数启动阶段会因缺少依赖（如 requests）而 ModuleNotFoundError。
+dependencies = [
+    "flask==3.1.3",
+    "python-dotenv==1.2.2",
+    "requests==2.33.0",
+    "Pillow==13.0.0",
+    "Werkzeug==3.1.3",
+]
 
 # ============================================================
 # ruff —— 代码风格与静态检查
