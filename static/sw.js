@@ -1,5 +1,5 @@
 /* FoodGuardian AI Service Worker - Static Asset Caching Only */
-const CACHE_NAME = 'fgai-static-v3-5';
+const CACHE_NAME = 'fgai-static-v3-6';
 const PRECACHE_URLS = [
   '/static/css/main.css',
   '/static/css/enhancements.css',
@@ -44,21 +44,20 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static assets & locale files
+  // Network-first for static assets & locale files.
+  // 旧版本用 stale-while-revalidate（缓存优先）会把部署前的旧 app.js/i18n 一直喂给回访用户，
+  // 与新 HTML 不匹配时会卡在启动遮罩。改为网络优先：始终先拿最新代码，仅在离线时回退缓存。
   if (url.pathname.startsWith('/static/') || url.pathname.startsWith('/locales/')) {
     event.respondWith(
-      caches.open(CACHE_NAME).then(async (cache) => {
-        const cached = await cache.match(request);
-        const networkPromise = fetch(request)
-          .then((resp) => {
-            if (resp && resp.ok) {
-              cache.put(request, resp.clone());
-            }
-            return resp;
-          })
-          .catch(() => cached);
-        return cached || networkPromise;
-      })
+      fetch(request)
+        .then((resp) => {
+          if (resp && resp.ok) {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return resp;
+        })
+        .catch(async () => (await caches.match(request)) || Response.error())
     );
     return;
   }

@@ -31,6 +31,23 @@
             <div style="width: 42%; height: 100%; background: #3E6B4F; border-radius: 1px; animation: appLoadingSlide 1.1s ease-in-out infinite;"></div>
         </div>
     </div>
+    <script>
+    // 🛡️ 启动遮罩绝对兜底：不依赖 app.js 的任何初始化逻辑。
+    // 即使旧缓存导致 app.js/i18n 报错、某个 await 卡住，也保证遮罩最终消失，
+    // 用户不会被永久困在加载页。正常流程 app.js 会更早移除遮罩，此处自动无副作用。
+    (function () {
+        function forceHide() {
+            var el = document.getElementById('app-loading');
+            if (!el) return;
+            el.style.opacity = '0';
+            setTimeout(function () {
+                if (el.parentNode) el.parentNode.removeChild(el);
+            }, 480);
+        }
+        window.addEventListener('load', function () { setTimeout(forceHide, 2000); });
+        setTimeout(forceHide, 6000);
+    })();
+    </script>
 
     <!-- 顶部导航栏 -->
     <header class="top-bar" role="banner">
