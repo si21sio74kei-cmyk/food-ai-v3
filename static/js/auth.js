@@ -104,6 +104,18 @@ function openAuthModal() {
         if (usernameInput && !usernameInput.value.trim()) {
             usernameInput.value = getRememberedAuthUsername();
         }
+        // 🔒 每次打开弹窗都重置密码框：清空残留输入并恢复为掩码显示
+        const passwordInput = document.getElementById('auth-password');
+        if (passwordInput) {
+            passwordInput.value = '';
+            passwordInput.type = 'password';
+            const toggleBtn = passwordInput.parentElement ? passwordInput.parentElement.querySelector('button') : null;
+            if (toggleBtn) {
+                toggleBtn.textContent = window.i18n
+                    ? window.i18n.t('auth.show_password')
+                    : '显示';
+            }
+        }
         requestAnimationFrame(() => {
             if (usernameInput) usernameInput.focus();
         });

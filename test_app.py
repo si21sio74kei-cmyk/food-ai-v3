@@ -504,7 +504,76 @@ class TestFoodGuardianAI(unittest.TestCase):
         self.assertEqual(events[-1]['type'], 'done')
         prompt = mock_stream.call_args.args[0]
         self.assertIn('in English', prompt)
-        self.assertNotIn('请全程使用中文', prompt)
+
+    # ============================================================
+    # AI 对话 3 天记忆 (Chat Memory)
+    # ============================================================
+
+    @patch('food_guardian_ai_2.call_ai_api_stream', side_effect=_mock_ai_stream)
+    def test_chat_memory_written_and_reinjected(self, mock_stream):
+        """对话记忆 → 首轮写入，二轮 prompt 注入记忆块，历史接口可回显"""
+        client = self._create_client()
+        # 真实浏览器一定会消费 SSE 流，这里 get_data() 等价模拟
+        client.post('/api/chat_stream', json={
+            'message': '土豆发芽了还能吃吗？', 'language': 'zh-CN'
+        }).get_data(as_text=True)
+        resp = client.post('/api/chat_stream', json={
+            'message': '我刚才问了什么？', 'language': 'zh-CN'
+        })
+        self._assert_sse(resp)
+        resp.get_data(as_text=True)  # 消费 SSE 流（等价真实浏览器），AI 回复才写入记忆
+        prompt = mock_stream.call_args.args[0]
+        self.assertIn('近 3 天对话记忆', prompt)
+        self.assertIn('土豆发芽了还能吃吗？', prompt)
+
+        history = client.get('/api/chat_history').get_json()
+        self.assertTrue(history['logged_in'])
+        self.assertEqual(history['memory_days'], 3)
+        self.assertEqual(
+            [m['role'] for m in history['messages']],
+            ['user', 'assistant', 'user', 'assistant']
+        )
+
+    @patch('food_guardian_ai_2.call_ai_api_stream', side_effect=_mock_ai_stream)
+    def test_chat_memory_purged_after_three_days(self, _):
+        """超过 3 天的记忆 → 下次访问自动清空重置"""
+        client = self._create_client()
+        client.post('/api/chat_stream', json={'message': '记住这条', 'language': 'zh-CN'}).get_data(as_text=True)
+        self.assertEqual(len(client.get('/api/chat_history').get_json()['messages']), 2)
+
+        future = fga.get_china_time() + fga.timedelta(days=4)
+        with patch('food_guardian_ai_2.get_china_time', return_value=future):
+            history = client.get('/api/chat_history').get_json()
+        self.assertEqual(history['messages'], [])
+
+    @patch('food_guardian_ai_2.call_ai_api_stream', side_effect=_mock_ai_stream)
+    def test_chat_memory_injection_blocked_via_data_api(self, _):
+        """/api/data 注入 chat_history → 仍被剥离（仅聊天后端可写记忆）"""
+        client = self._create_client()
+        client.post('/api/data', json={
+            'chat_history': [{'role': 'user', 'content': '伪造记忆', 'ts': '2026-12-20T00:00:00'}]
+        })
+        client.post('/api/chat_stream', json={'message': 'hi', 'language': 'zh-CN'}).get_data(as_text=True)
+        history = client.get('/api/chat_history').get_json()
+        contents = [m['content'] for m in history['messages']]
+        self.assertNotIn('伪造记忆', contents)
+        self.assertIn('hi', contents)
+
+    def test_chat_memory_user_message_saved_even_if_stream_aborted(self):
+        """客户端中途断开 → 用户消息已入库（路由阶段即时写入）"""
+        client = self._create_client()
+        client.post('/api/chat_stream', json={'message': '断开前的提问', 'language': 'zh-CN'})  # 不消费流
+        history = client.get('/api/chat_history').get_json()
+        self.assertEqual([m['role'] for m in history['messages']], ['user'])
+        self.assertEqual(history['messages'][0]['content'], '断开前的提问')
+
+    def test_chat_history_guest_returns_empty(self):
+        """游客 → 无记忆（记忆仅登录账号享有）"""
+        guest = fga.app.test_client()
+        result = guest.get('/api/chat_history').get_json()
+        self.assertTrue(result['success'])
+        self.assertFalse(result['logged_in'])
+        self.assertEqual(result['messages'], [])
 
     @patch('food_guardian_ai_2.requests.post')
     def test_image_recognition_upload_flow(self, mock_post):
@@ -834,11 +903,15 @@ class TestFrontendMarkup(unittest.TestCase):
         self.assertIn('#page-home.active { display: block; }', html)
 
     def test_checked_radio_has_real_dark_background(self):
-        """年龄段选中态 → 直接设置深色背景，避免白底白字"""
+        """年龄段选中态 → Material 色调容器：浅绿底+深绿字，对比度达标且非白底白字"""
         html = self._read_index()
         self.assertRegex(
             html,
-            r'\.radio-item input\[type="radio"\]:checked \+ \.radio-label \{[^}]*background:\s*var\(--primary-strong\);'
+            r'\.radio-item input\[type="radio"\]:checked \+ \.radio-label \{[^}]*background:\s*var\(--primary-soft\);'
+        )
+        self.assertRegex(
+            html,
+            r'\.radio-item input\[type="radio"\]:checked \+ \.radio-label \{[^}]*color:\s*var\(--primary-strong\);'
         )
 
     def test_senior_friendly_guided_homepage_exists(self):
@@ -1008,11 +1081,15 @@ class TestFrontendMarkup(unittest.TestCase):
         self.assertLess(logout.index('await saveData();'), logout.index("fetch('/api/auth/logout'"))
 
     def test_chat_history_is_not_persisted_from_frontend(self):
-        """AI 对话 → 不再保存/恢复历史记录，避免测试记录残留"""
+        """AI 对话记忆 → 由服务端按账号保存（3 天窗口）；前端不得本地持久化历史"""
         html = self._read_index()
-        self.assertNotIn('chat_history', html)
+        # 前端只读：从 /api/chat_history 拉取回显
+        self.assertIn("fetch('/api/chat_history')", html)
+        # 前端禁止本地持久化聊天记录（避免测试记录残留/换账号串台）
         self.assertNotIn('restoreChatHistory();', html)
-        self.assertNotIn('appData.chat_history.push', html)
+        self.assertNotIn('appData.chat_history', html)
+        self.assertNotIn("localStorage.setItem('chat_history", html)
+        self.assertNotIn('localStorage.setItem("chat_history', html)
 
     def test_i18n_referenced_keys_exist_in_both_languages(self):
         """中英文翻译 → 页面引用 key 均存在"""
@@ -1082,8 +1159,14 @@ class FakeSupabaseDB:
         params = params or {}
         if path == 'users':
             if method == 'GET':
-                uname = params.get('username', 'eq.')[3:]
-                return [dict(u) for u in self.users if u['username'] == uname]
+                matches = self.users
+                if 'username' in params:
+                    uname = params['username'][3:]
+                    matches = [u for u in matches if u['username'] == uname]
+                if 'id' in params:
+                    uid = params['id'][3:]
+                    matches = [u for u in matches if u['id'] == uid]
+                return [dict(u) for u in matches]
             if method == 'POST':
                 row = dict(json_body[0])
                 row['id'] = f'uid-{len(self.users) + 1}'

@@ -2,14 +2,33 @@
 
 from __future__ import annotations
 
+import threading
+import time
+
 from urllib.parse import urlparse
 
 from flask import g, jsonify, request, session
 
 from .config import AUTH_INACTIVITY_TIMEOUT, log_warn, now_china, rt
+from .storage import session_user_exists
 
 ALLOWED_LOCALES = frozenset({'zh-CN', 'en-US'})
 STATE_CHANGING_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})
+
+# 幽灵会话校验的进程级 TTL 缓存：同一账号最多每 60 秒查一次库，
+# 兼顾"注销后残留会话自动降级"与云端请求成本。
+_GHOST_CHECK_INTERVAL_SECONDS = 60
+_ghost_check_lock = threading.Lock()
+_ghost_check_cache = {}
+
+
+def _prune_ghost_cache(now_ts: float) -> None:
+    """缓存超过 1024 条时按时间淘汰最旧的一半，防止进程长期运行时无限膨胀。"""
+    if len(_ghost_check_cache) <= 1024:
+        return
+    keep = sorted(_ghost_check_cache.items(), key=lambda kv: kv[1])[-512:]
+    _ghost_check_cache.clear()
+    _ghost_check_cache.update(dict(keep))
 
 # 适配纯原生静态脚本/样式、摄像头/麦克风及 data:/blob: 导出卡片的 CSP
 CONTENT_SECURITY_POLICY = (
@@ -91,6 +110,28 @@ def expire_inactive_session():
         session.clear()
         g.auth_session_expired = True
         return
+
+    # 🧟 幽灵会话防护：账号已在其他设备注销（或云端数据被清理）时，
+    # 残留会话继续读写会触发外键 409 / 数据 503，这里自动降级为游客。
+    user_id = session.get('user_id')
+    now_ts = time.time()
+    with _ghost_check_lock:
+        last_checked = _ghost_check_cache.get(user_id)
+        needs_check = last_checked is None or (now_ts - last_checked) >= _GHOST_CHECK_INTERVAL_SECONDS
+        if needs_check:
+            _ghost_check_cache[user_id] = now_ts
+            _prune_ghost_cache(now_ts)
+    if needs_check:
+        try:
+            exists_fn = rt('session_user_exists', session_user_exists)
+            exists = exists_fn(user_id, session.get('auth_backend'))
+        except Exception as exc:
+            log_warn('[Auth] 会话账号存在性校验异常: %s', exc)
+            exists = None
+        if exists is False:
+            session.clear()
+            g.auth_session_expired = True
+            return
 
     session['last_activity_at'] = now.isoformat()
 

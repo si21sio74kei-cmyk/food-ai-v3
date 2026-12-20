@@ -1459,17 +1459,47 @@ function updateIntakeInputFields(totalIntake) {
 }
 
 // ==================== AI聊天功能 ====================
+
+// 🧠 3 天对话记忆：登录用户首次发消息前，回显近 3 天历史（仅一次）
+let chatMemoryLoaded = false;
+
+async function loadChatMemory() {
+    if (chatMemoryLoaded) return;
+    chatMemoryLoaded = true;
+    try {
+        const response = await fetch('/api/chat_history');
+        const result = await response.json();
+        const badge = document.getElementById('chat-memory-badge');
+        if (!result.success || !result.logged_in || !Array.isArray(result.messages) || !result.messages.length) {
+            return;
+        }
+        const container = document.getElementById('chat-messages');
+        if (!container || container.childElementCount) return;
+        const divider = document.createElement('div');
+        divider.style.cssText = 'text-align: center; font-size: 12px; color: var(--text-muted); margin: 2px 0 10px;';
+        divider.textContent = window.i18n ? window.i18n.t('chat.memory_divider') : '— 以下为近 3 天的对话记忆 —';
+        container.appendChild(divider);
+        result.messages.forEach(m => {
+            addChatMessage(m.content, m.role === 'user' ? 'user' : 'ai');
+        });
+        container.scrollTop = container.scrollHeight;
+        if (badge) badge.hidden = false;
+    } catch (_) {
+        // 历史加载失败不影响正常对话
+    }
+}
+
 function askQuickQuestion(questionKey) {
     // 快捷提问（原版有，Web版缺失）
     const input = document.getElementById('chat-input');
-    
+
     // 检查是否是翻译键
     let questionText = questionKey;
     if (questionKey.startsWith('chat.')) {
         // 是翻译键，获取对应语言的文本
         questionText = window.i18n ? window.i18n.t(questionKey) : questionKey;
     }
-    
+
     input.value = questionText;
     sendChat();
 }
@@ -1479,6 +1509,9 @@ async function sendChat() {
     const message = input.value.trim();
 
     if (!message) return;
+
+    // 🧠 先回显历史记忆（如未加载），再发送当前消息
+    await loadChatMemory();
 
     // 禁用发送按钮，防止重复点击
     const btn = document.getElementById('chat-send-btn');
@@ -1571,17 +1604,17 @@ function addChatMessage(text, sender) {
     
     if (sender === 'user') {
         msgDiv.style.cssText += `
-            background: linear-gradient(135deg, var(--primary), var(--secondary));
-            color: white;
+            background: var(--primary-strong);
+            color: var(--text-on-brand);
             margin-left: auto;
-            border-bottom-right-radius: 4px;
+            border-bottom-right-radius: 6px;
         `;
     } else {
         msgDiv.style.cssText += `
-            background: rgba(255, 255, 255, 0.8);
+            background: var(--card-bg-muted);
             color: var(--text-primary);
             margin-right: auto;
-            border-bottom-left-radius: 4px;
+            border-bottom-left-radius: 6px;
             line-height: 1.6;
         `;
     }
@@ -1829,7 +1862,7 @@ async function generateShoppingList() {
             if (data.done) {
                 fullContent = data.full_content || data.content || fullContent;
                 resultDiv.innerHTML = `
-                    <div class="result-box" style="padding: 20px; background: rgba(255,255,255,0.9); border-radius: 12px; border: 1px solid var(--card-border); line-height: 1.8;">
+                    <div class="result-box" style="padding: 20px; background: color-mix(in srgb, var(--card-bg) 92%, transparent); border-radius: 12px; border: 1px solid var(--border); line-height: 1.8;">
                         ${formatMarkdown(fullContent)}
                     </div>
                 `;
@@ -1842,7 +1875,7 @@ async function generateShoppingList() {
                 fullContent += data.content;
                 // 流式更新内容
                 resultDiv.innerHTML = `
-                    <div class="result-box" style="padding: 20px; background: rgba(255,255,255,0.9); border-radius: 12px; border: 1px solid var(--card-border); line-height: 1.8;">
+                    <div class="result-box" style="padding: 20px; background: color-mix(in srgb, var(--card-bg) 92%, transparent); border-radius: 12px; border: 1px solid var(--border); line-height: 1.8;">
                         ${formatMarkdown(fullContent)}
                     </div>
                 `;

@@ -428,7 +428,9 @@
     "question_remove_fishy": "How to remove fishy smell?",
     "input_placeholder": "Enter your question...",
     "send_button": "Send",
-    "ai_thinking_short": "AI is thinking..."
+    "ai_thinking_short": "AI is thinking...",
+    "memory_badge": "3-day memory on",
+    "memory_divider": "— Chat history from the last 3 days —"
   },
   "camera": {
     "title": "Photo Recognize",

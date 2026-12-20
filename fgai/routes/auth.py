@@ -256,7 +256,10 @@ def auth_delete():
         if rows:
             account = rows[0]
 
-    if not account or not check_password_hash(account.get('password_hash', ''), password):
+    # 账号查不到（如云端库暂时不可达）时如实报告，避免误导用户以为密码错误
+    if not account:
+        return jsonify({'success': False, 'error': '暂时无法验证账号信息，请稍后重试'}), 503
+    if not check_password_hash(account.get('password_hash', ''), password):
         return jsonify({'success': False, 'error': '密码错误，无法注销账号'}), 400
 
     if not delete_user(user['id'], backend):

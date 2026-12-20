@@ -19,9 +19,69 @@ from ..nutrition import (
     nutrition_assessment,
 )
 from ..prompts import build_recipe_prompt, shopping_price_context
-from ..storage import load_data, save_data
+from ..storage import (
+    CHAT_MEMORY_MAX_AGE,
+    CHAT_MEMORY_STORE_LIMIT,
+    get_current_user,
+    load_data,
+    sanitize_chat_history,
+    save_data,
+)
 
 bp = Blueprint('ai', __name__)
+
+# 注入 AI 上下文的记忆条数上限：只带最近 12 条，控制 token 成本。
+CHAT_MEMORY_CONTEXT_MESSAGES = 12
+CHAT_MEMORY_MESSAGE_MAX_CHARS = 600
+
+
+def _load_chat_memory():
+    """读取当前登录用户的对话记忆（顺带惰性清理过期条目）。游客返回空。"""
+    user = get_current_user()
+    if not user:
+        return False, []
+    data = load_data()
+    history = sanitize_chat_history(data.get('chat_history') or [])
+    if history != (data.get('chat_history') or []):
+        # 有过期条目被清理 → 回写，落实"超过 3 天自动清空重置"
+        data['chat_history'] = history
+        save_data(data, allow_chat_history=True)
+    return True, history
+
+
+def _build_memory_prompt_block(history, language):
+    """把近 3 天对话记忆拼成提示词块（最多 12 条、每条截断防 token 爆炸）。"""
+    recent = history[-CHAT_MEMORY_CONTEXT_MESSAGES:]
+    lines = []
+    for entry in recent:
+        role = '用户' if entry['role'] == 'user' else ('User' if language == 'en-US' else '助手')
+        content = entry['content'][:CHAT_MEMORY_MESSAGE_MAX_CHARS]
+        lines.append(f"{role}: {content}")
+    if not lines:
+        return ''
+    if language == 'en-US':
+        header = "[Conversation memory from the last 3 days (for reference; do not repeat it verbatim)]"
+    else:
+        header = "【近 3 天对话记忆（仅供参考上下文，不要主动复述）】"
+    return f"\n{header}\n" + "\n".join(lines) + "\n"
+
+
+def _append_chat_entry(role, content):
+    """把单条消息写入当前登录用户的对话记忆（写失败静默忽略，不影响对话）。"""
+    if role not in ('user', 'assistant'):
+        return
+    content = str(content or '').strip()
+    if not content:
+        return
+    try:
+        ts = now_china().isoformat()
+        data = load_data()
+        history = sanitize_chat_history(data.get('chat_history') or [])
+        history.append({'role': role, 'content': content[:2000], 'ts': ts})
+        data['chat_history'] = history[-CHAT_MEMORY_STORE_LIMIT:]
+        save_data(data, allow_chat_history=True)
+    except Exception:
+        pass
 
 @bp.route('/api/generate_recipe', methods=['POST'])
 def generate_recipe():
@@ -163,6 +223,12 @@ def chat():
     message = data.get('message', '')
     language = data.get('language', 'zh-CN')  # 🌐 获取语言设置
 
+    # 🧠 登录用户 → 注入近 3 天对话记忆；游客保持无记忆
+    logged_in, chat_memory = _load_chat_memory()
+    if logged_in and message.strip():
+        _append_chat_entry('user', message)   # 用户消息即时入库（客户端断开也不丢）
+    memory_block = _build_memory_prompt_block(chat_memory, language)
+
     # 🌐 根据语言构建Prompt
     if language == 'en-US':
         prompt = f"""You are a professional smart recipe assistant.
@@ -173,7 +239,7 @@ def chat():
 - Use bullet points instead of long paragraphs
 - Keep responses under 200 words
 - Provide practical advice directly
-
+{memory_block}
 User question: {message}
 
 Please respond in a friendly and professional tone in English."""
@@ -186,7 +252,7 @@ Please respond in a friendly and professional tone in English."""
 - 使用要点列表而非长段落
 - 控制在200字以内
 - 直接给出实用建议
-
+{memory_block}
 用户问题:{message}
 
 请全程使用中文，以友好、专业的语气回答。除必要的单位和专有名词外，不要夹杂英文。"""
@@ -195,6 +261,8 @@ Please respond in a friendly and professional tone in English."""
         api_result = rt('call_ai_api', call_ai_api)(prompt, api_type="auto")
 
         if api_result['success']:
+            if logged_in:
+                _append_chat_entry('assistant', api_result['content'])
             return jsonify({'success': True, 'reply': api_result['content']})
         else:
             return jsonify({'success': False, 'error': f"AI 回复失败:{api_result.get('error', '未知错误')}"})
@@ -263,6 +331,12 @@ def chat_stream():
     message = data.get('message', '')
     language = data.get('language', 'zh-CN')
 
+    # 🧠 登录用户 → 注入近 3 天对话记忆；游客保持无记忆
+    logged_in, chat_memory = _load_chat_memory()
+    if logged_in and message.strip():
+        _append_chat_entry('user', message)   # 用户消息即时入库（客户端断开也不丢）
+    memory_block = _build_memory_prompt_block(chat_memory, language)
+
     if language == 'en-US':
         prompt = f"""You are a professional smart recipe assistant.
 
@@ -272,7 +346,7 @@ def chat_stream():
 - Use bullet points instead of long paragraphs
 - Keep responses under 200 words
 - Provide practical advice directly
-
+{memory_block}
 User question: {message}
 
 Please respond in a friendly and professional tone in English."""
@@ -285,7 +359,7 @@ Please respond in a friendly and professional tone in English."""
 - 使用要点列表而非长段落
 - 控制在200字以内
 - 直接给出实用建议
-
+{memory_block}
 用户问题:{message}
 
 请全程使用中文，以友好、专业的语气回答。除必要的单位和专有名词外，不要夹杂英文。"""
@@ -299,6 +373,9 @@ Please respond in a friendly and professional tone in English."""
                 return
             full_content += chunk
             yield f"data: {json.dumps({'content': chunk}, ensure_ascii=False)}\n\n"
+        # 🧠 AI 回复写入 3 天记忆（仅登录用户）
+        if logged_in:
+            _append_chat_entry('assistant', full_content)
         yield f"data: {json.dumps({'done': True, 'full_content': full_content}, ensure_ascii=False)}\n\n"
         yield "data: [DONE]\n\n"
 
@@ -311,6 +388,21 @@ Please respond in a friendly and professional tone in English."""
             'Connection': 'keep-alive'
         }
     )
+
+
+@bp.route('/api/chat_history', methods=['GET'])
+def chat_history():
+    """返回当前登录用户近 3 天的对话记忆（供前端回显）；游客返回空列表。"""
+    logged_in, history = _load_chat_memory()
+    return jsonify({
+        'success': True,
+        'logged_in': logged_in,
+        'memory_days': max(1, int(CHAT_MEMORY_MAX_AGE.total_seconds() // 86400)),
+        'messages': [
+            {'role': entry['role'], 'content': entry['content'], 'ts': entry['ts']}
+            for entry in history
+        ]
+    })
 
 
 

@@ -6,12 +6,11 @@
    [data-theme="dark"]（见 enhancements.css）。组件样式只写一次，不再叠加。
    ========================================================================== */
 
-/* ============================ 0. Web 字体 ============================ */
-/* 霞鹜文楷（LXGW WenKai，标准版 + Screen 屏幕版）—— 手写温度感，契合「家庭温暖」定位，
-   用于标题/Logo/品牌文字；思源黑体（Noto Sans SC）用于正文，清晰易读。
-   字体文件通过 index.html 中的 <link> 预加载引入（jsdelivr CDN 分片）。
-   此处仅定义 font-family 别名，font-display: swap 保证文字立即可见、
-   字体异步替换，离线/网差自动回退到系统字体。 */
+/* ============================ 0. 字体 ============================ */
+/* Apple 骨架：标题与正文统一系统无衬线字体栈（SF Pro / 苹方 / 雅黑），
+   零加载成本、跨平台一致、离线可用。分享卡片 canvas（stream.js）的字体
+   字符串保留"LXGW WenKai"作为可选名，系统无该字体时自动回退到系统字体栈，
+   因此无需引入任何外部 CDN 字体（与 CSP 的 self-only 策略保持一致）。 */
 
 /* ============================ 1. 设计令牌 ============================ */
 :root {
@@ -28,43 +27,55 @@
     --accent:           #F2A65A;   /* 强调色：金麦橙 */
     --earth:            #A67C52;   /* 大地棕（稳重点缀） */
 
+    /* —— Material 3 色调容器（tonal container）——
+       Google 风格的彩色容器层：统计卡、徽章、提示区使用。 */
+    --container-green:   #E3EEE5;   /* 绿色调容器 */
+    --on-container-green:#274E35;
+    --container-blue:    #E1EDF7;   /* 蓝色调容器（信息） */
+    --on-container-blue: #1E4E79;
+    --container-orange:  #FBEADD;   /* 橙色调容器（活力/饮食） */
+    --on-container-orange:#8A4E14;
+    --container-red:     #FBE3DF;
+    --on-container-red:  #93321F;
+
     /* —— 中性背景 —— */
-    --bg:               #F7F9F6;   /* 页面底色：带一点绿调的清透白 */
-    --bg-grid-line:     rgba(62, 107, 79, 0.03);  /* 背景网格线 */
+    --bg:               #F5F7F4;   /* 页面底色：带一点绿调的清透白 */
+    --bg-wash-a:        rgba(62, 107, 79, 0.05);  /* 顶部品牌色调晕染 */
+    --bg-wash-b:        rgba(201, 123, 61, 0.04); /* 右侧暖橙晕染 */
     --card-bg:          #FFFFFF;   /* 卡片底 */
-    --card-bg-warm:     #FFFDF9;   /* 暖白卡片 */
-    --card-bg-muted:    #F3F7F2;   /* 次级/结果区底 */
+    --card-bg-warm:     #FFFFFF;   /* 卡片底（Apple：统一纯白，靠层次而非色温区分） */
+    --card-bg-muted:    #F4F6F3;   /* 次级/结果区底 */
     --surface-hover:    #EDF2EC;   /* 悬停底 */
 
     /* —— 边框 —— */
-    --border:           rgba(62, 107, 79, 0.12);
-    --border-strong:    rgba(62, 107, 79, 0.20);
-    --border-focus:     rgba(62, 107, 79, 0.45);
+    --border:           rgba(28, 42, 33, 0.10);
+    --border-strong:    rgba(28, 42, 33, 0.18);
+    --border-focus:     rgba(62, 107, 79, 0.55);
 
     /* —— 文字 —— */
-    --text-primary:     #1C2A21;
-    --text-secondary:   #55685C;
-    --text-muted:       #85948A;
+    --text-primary:     #16211A;
+    --text-secondary:   #4F5F55;
+    --text-muted:       #7E8C83;
     --text-invert:      #FFFFFF;   /* 深色底上的文字 */
     --text-on-brand:    #FBFDFB;   /* 主色底上的文字 */
 
-    /* —— 功能色 —— */
-    --danger:  #E05C4A;
-    --success: #2F9E5B;
-    --warning: #E89B2D;
-    --info:    #3B82C4;
+    /* —— 功能色（Google 辅助色系：蓝=信息 / 橙=提醒 / 红=警示 / 绿=成功）—— */
+    --danger:  #D93025;   /* Google red 600 */
+    --success: #188038;   /* Google green 700 */
+    --warning: #E37400;   /* Google orange 700 */
+    --info:    #1A73E8;   /* Google blue 600 */
 
-    /* —— 阴影（分层克制）—— */
-    --shadow-sm:    0 1px 2px rgba(20, 24, 20, 0.05);
-    --shadow:       0 1px 2px rgba(20, 24, 20, 0.04), 0 10px 28px rgba(20, 24, 20, 0.055);
-    --shadow-hover: 0 1px 2px rgba(20, 24, 20, 0.05), 0 14px 34px rgba(20, 24, 20, 0.075);
-    --shadow-lg:    0 20px 60px rgba(20, 24, 20, 0.18);
+    /* —— 阴影（Apple：低透明度、大弥散、几乎无方向感）—— */
+    --shadow-sm:    0 1px 1px rgba(22, 33, 26, 0.04), 0 2px 8px rgba(22, 33, 26, 0.04);
+    --shadow:       0 1px 2px rgba(22, 33, 26, 0.04), 0 8px 24px rgba(22, 33, 26, 0.07);
+    --shadow-hover: 0 2px 4px rgba(22, 33, 26, 0.05), 0 14px 36px rgba(22, 33, 26, 0.10);
+    --shadow-lg:    0 24px 70px rgba(22, 33, 26, 0.16);
 
-    /* —— 圆角 —— */
-    --radius-sm:  8px;
-    --radius:     10px;
-    --radius-lg:  12px;
-    --radius-xl:  14px;
+    /* —— 圆角（Apple：连续大圆角）—— */
+    --radius-sm:  10px;
+    --radius:     14px;
+    --radius-lg:  18px;
+    --radius-xl:  22px;
     --radius-pill: 999px;
 
     /* —— 间距 —— */
@@ -77,15 +88,12 @@
     --space-8: 32px;
 
     /* —— 字体 ——
-       brand 用于标题/Logo（霞鹜文楷，手写温度感，契合「家庭温暖」）；
-       sans 用于正文（系统黑体栈，跨平台清晰易读，零加载成本）；
-       网差/离线时所有字体均自动回退系统字体。 */
+       Apple 骨架：标题与正文统一系统无衬线字体栈，靠字重与字号建立层级，
+       跨平台零加载成本；--font-serif 仅保留给特殊引用场景。 */
     --font-sans:  -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-                  'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC',
-                  'LXGW WenKai Screen', sans-serif;
-    --font-serif: 'LXGW WenKai', 'Noto Serif SC', 'STSong', 'SimSun', serif;
-    --font-brand: 'LXGW WenKai', 'LXGW WenKai Screen', 'Noto Serif SC',
-                  'STSong', 'SimSun', serif;
+                  'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+    --font-serif: 'Noto Serif SC', 'STSong', 'SimSun', serif;
+    --font-brand: var(--font-sans);
 
     /* —— 动效 —— */
     --ease:       cubic-bezier(0.16, 1, 0.3, 1);
@@ -107,17 +115,18 @@ html {
 
 body {
     font-family: var(--font-sans);
+    /* Apple：素净底色 + 极轻的品牌色调晕染（替代旧网格纹理） */
     background:
-        linear-gradient(var(--bg-grid-line) 1px, transparent 1px),
-        linear-gradient(90deg, var(--bg-grid-line) 1px, transparent 1px),
+        radial-gradient(900px 420px at 12% -6%, var(--bg-wash-a), transparent 68%),
+        radial-gradient(760px 400px at 96% 4%, var(--bg-wash-b), transparent 70%),
         var(--bg);
-    background-size: 28px 28px;
     background-attachment: fixed;
     color: var(--text-primary);
     overflow-x: hidden;
     min-height: 100vh;
     padding-bottom: 92px;
     line-height: 1.6;
+    letter-spacing: -0.01em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
 }
@@ -127,7 +136,7 @@ button {
 }
 
 :focus-visible {
-    outline: 2px solid var(--secondary);
+    outline: 2px solid var(--info);
     outline-offset: 2px;
 }
 
@@ -190,13 +199,14 @@ button {
 .action-btn {
     width: 36px;
     height: 36px;
-    border-radius: 10px;
+    border-radius: 50%;   /* Apple 圆形图标按钮 */
     background: color-mix(in srgb, var(--card-bg) 72%, transparent);
     border: 1px solid var(--border);
     color: var(--text-primary);
     font-size: 14px;
     cursor: pointer;
-    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
+    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease,
+                box-shadow var(--dur-fast) ease;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -206,6 +216,7 @@ button {
 .action-btn:hover {
     background: var(--surface-hover);
     border-color: var(--border-strong);
+    box-shadow: var(--shadow-sm);
 }
 
 .action-btn:active {
@@ -235,34 +246,33 @@ button {
     to   { opacity: 1; transform: translateY(0); }
 }
 
-/* ============================ 5. 卡片 ============================ */
+/* ============================ 5. 卡片（Apple：无边框，靠阴影分层） ============================ */
 .card {
     background: var(--card-bg-warm);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
+    border: 1px solid transparent;
+    border-radius: 24px;
     padding: 24px;
     margin-bottom: 18px;
     box-shadow: var(--shadow);
-    transition: box-shadow var(--dur) ease, border-color var(--dur) ease;
+    transition: box-shadow var(--dur) ease, transform var(--dur) var(--ease);
 }
 
 .card:hover {
     box-shadow: var(--shadow-hover);
-    border-color: var(--border-strong);
+    transform: translateY(-1px);
 }
 
 .priority-card {
-    border-color: var(--border-strong);
     box-shadow: var(--shadow-hover);
 }
 
 .card-title {
     font-family: var(--font-brand);
-    font-size: 18px;
+    font-size: 20px;
     font-weight: 700;
     color: var(--text-primary);
     margin-bottom: 12px;
-    letter-spacing: 0;
+    letter-spacing: -0.02em;
 }
 
 .card-subtitle {
@@ -272,47 +282,44 @@ button {
     margin-bottom: 18px;
 }
 
-/* ============================ 6. 欢迎横幅 ============================ */
+/* ============================ 6. 欢迎横幅（M3 大色块 Hero） ============================ */
 .welcome-banner {
     position: relative;
-    background: var(--card-bg-warm);
-    color: var(--text-primary);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
+    overflow: hidden;
+    background:
+        radial-gradient(560px 260px at 88% -20%, color-mix(in srgb, var(--secondary-light) 30%, transparent), transparent 70%),
+        radial-gradient(480px 240px at 0% 120%, color-mix(in srgb, var(--primary-light) 26%, transparent), transparent 72%),
+        var(--container-green);
+    color: var(--on-container-green);
+    border: none;
+    border-radius: 28px;
     box-shadow: var(--shadow);
-    padding: 34px 36px;
+    padding: 36px 38px;
     margin-bottom: 16px;
 }
 
 .welcome-banner::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 24px;
-    bottom: 24px;
-    width: 4px;
-    background: var(--accent);
-    border-radius: 999px;
+    display: none;
 }
 
 .welcome-title {
     font-family: var(--font-brand);
     font-size: 34px;
-    font-weight: 700;
-    letter-spacing: 0;
-    line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    line-height: 1.16;
     max-width: 680px;
     margin-bottom: 12px;
 }
 
 .welcome-subtitle {
-    color: var(--text-secondary);
+    color: color-mix(in srgb, var(--on-container-green) 78%, transparent);
     font-size: 15.5px;
     line-height: 1.6;
     max-width: 680px;
 }
 
-/* ============================ 7. 标签胶囊 ============================ */
+/* ============================ 7. 标签胶囊（M3 Chip：色调容器、无描边） ============================ */
 .tags-container {
     display: flex;
     flex-wrap: wrap;
@@ -323,20 +330,20 @@ button {
 .tag {
     display: inline-block;
     margin: 0;
-    padding: 7px 11px;
+    padding: 7px 14px;
     border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--card-bg-warm) 68%, transparent);
+    background: var(--card-bg-muted);
     color: var(--text-secondary);
-    border: 1px solid var(--border);
+    border: none;
     font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.2px;
+    transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
 .tag:hover {
-    background: var(--card-bg-warm);
-    color: var(--text-primary);
-    border-color: var(--border-strong);
+    background: var(--primary-soft);
+    color: var(--primary-strong);
 }
 
 /* ============================ 8. 统计卡片 ============================ */
@@ -347,22 +354,32 @@ button {
     margin: 18px 0;
 }
 
+/* —— 统计卡片：Material 3 色调容器（绿/蓝/橙，白字改为同色系深字）—— */
 .stat-card {
-    background: #2F543C;
+    background: var(--container-green);
     border-radius: var(--radius-lg);
     padding: 22px;
-    color: var(--text-on-brand);
+    color: var(--on-container-green);
     box-shadow: var(--shadow-sm);
+    border: 1px solid color-mix(in srgb, var(--on-container-green) 10%, transparent);
 }
 
-.stat-card:nth-child(2) { background: #4E7A5B; }
-.stat-card:nth-child(3) { background: #A6713F; }
+.stat-card:nth-child(2) {
+    background: var(--container-blue);
+    color: var(--on-container-blue);
+    border-color: color-mix(in srgb, var(--on-container-blue) 10%, transparent);
+}
+.stat-card:nth-child(3) {
+    background: var(--container-orange);
+    color: var(--on-container-orange);
+    border-color: color-mix(in srgb, var(--on-container-orange) 10%, transparent);
+}
 
 .stat-value {
     font-family: var(--font-sans);
-    font-size: 28px;
-    font-weight: 760;
-    letter-spacing: 0;
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
     margin-bottom: 4px;
     font-variant-numeric: tabular-nums;
 }
@@ -391,18 +408,20 @@ button {
 .input-field {
     width: 100%;
     padding: 13px 14px;
-    border: 1px solid rgba(62, 107, 79, 0.16);
-    border-radius: var(--radius);
+    border: 1.5px solid transparent;
+    border-radius: 14px;
     font-size: 15px;
-    background: var(--card-bg-warm);
+    background: var(--card-bg-muted);   /* M3 filled 输入框 */
     color: var(--text-primary);
-    transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+    transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease,
+                background var(--dur-fast) ease;
     outline: none;
     font-family: var(--font-sans);
 }
 
 .input-field:focus {
-    border-color: var(--border-focus);
+    background: var(--card-bg);
+    border-color: var(--primary);
     box-shadow: 0 0 0 3px var(--primary-soft);
 }
 
@@ -417,20 +436,20 @@ button {
     width: 100%;
     height: 4px;
     border-radius: 2px;
-    background: #DCD7CC;
+    background: var(--border-strong);
     outline: none;
 }
 
 .slider::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
     background: #fff;
-    border: 2px solid var(--primary-strong);
+    border: 2px solid var(--primary);
     cursor: pointer;
-    box-shadow: 0 1px 4px rgba(24, 28, 24, 0.14);
+    box-shadow: var(--shadow-sm);
 }
 
 /* —— 单选组 —— */
@@ -471,13 +490,14 @@ button {
 }
 
 .radio-item input[type="radio"]:checked + .radio-label {
-    background: var(--primary-strong);   /* 深色背景，避免白底白字 */
-    color: var(--text-on-brand);
-    border-color: var(--primary-strong);
+    background: var(--primary-soft);      /* Material 3 选中 = 色调容器 */
+    color: var(--primary-strong);
+    border-color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--primary);
 }
 
 .radio-item input[type="radio"]:checked + .radio-label small {
-    color: color-mix(in srgb, var(--text-on-brand) 72%, transparent);
+    color: color-mix(in srgb, var(--primary-strong) 70%, var(--text-secondary));
 }
 
 .radio-label:hover {
@@ -485,52 +505,54 @@ button {
     border-color: var(--border-strong);
 }
 
-/* ============================ 10. 按钮 ============================ */
+/* ============================ 10. 按钮（Google Material 胶囊 × Apple 紧凑） ============================ */
 .btn {
-    min-height: 42px;
-    padding: 11px 18px;
+    min-height: 44px;
+    padding: 11px 22px;
     border: none;
-    border-radius: 9px;
+    border-radius: var(--radius-pill);
     font-size: 14px;
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    letter-spacing: 0;
+    letter-spacing: 0.2px;
     transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease,
-                box-shadow var(--dur-fast) ease, opacity var(--dur-fast) ease;
+                box-shadow var(--dur-fast) ease, opacity var(--dur-fast) ease,
+                transform var(--dur-fast) ease;
 }
 
 .btn:disabled {
-    opacity: 0.6;
+    opacity: 0.55;
     cursor: not-allowed;
 }
 
 .btn-primary {
     background: var(--primary-strong);
     color: var(--text-on-brand);
-    box-shadow: 0 1px 2px rgba(20, 24, 20, 0.18);
+    box-shadow: var(--shadow-sm);
 }
 
 .btn-primary:hover {
-    background: #303B30;
+    background: color-mix(in srgb, var(--primary-strong) 88%, #000);
+    box-shadow: var(--shadow);
 }
 
 .btn-primary:active {
     transform: scale(0.985);
+    box-shadow: var(--shadow-sm);
 }
 
 .btn-secondary {
-    background: var(--card-bg-warm);
+    background: var(--primary-soft);   /* Material 3 tonal button */
     color: var(--primary-strong);
-    border: 1px solid var(--border-strong);
+    border: none;
 }
 
 .btn-secondary:hover {
-    background: var(--bg);
-    border-color: var(--border-focus);
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 .btn-secondary:active {
@@ -550,8 +572,8 @@ button {
     backdrop-filter: blur(20px) saturate(160%);
     -webkit-backdrop-filter: blur(20px) saturate(160%);
     border: 1px solid var(--border);
-    border-radius: 18px;
-    box-shadow: 0 10px 30px rgba(24, 28, 24, 0.11);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-hover);
     display: flex;
     justify-content: space-around;
     align-items: center;
@@ -597,8 +619,10 @@ button {
     font-weight: 500;
 }
 
+/* M3 导航栏：选中项 = secondary-container 胶囊指示器 */
 .tab-item.active {
-    background: var(--primary-soft);
+    background: var(--container-green);
+    border-radius: var(--radius-pill);
 }
 
 .tab-item.active .tab-icon {
@@ -607,7 +631,7 @@ button {
 }
 
 .tab-item.active .tab-label {
-    color: var(--primary-strong);
+    color: var(--on-container-green);
     font-weight: 700;
 }
 
@@ -649,8 +673,8 @@ button {
 
 .progress-fill {
     height: 100%;
-    background: linear-gradient(90deg, var(--primary-strong), var(--secondary));
-    border-radius: 8px;
+    background: var(--primary);
+    border-radius: 999px;
     transition: width 0.8s var(--ease);
 }
 
@@ -670,16 +694,7 @@ button {
     position: relative;
 }
 
-.result-box::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 3px;
-    height: 100%;
-    background: var(--accent);
-    border-radius: 4px 0 0 4px;
-}
+/* Apple：去掉左侧色条，层级交给留白与字号 */
 
 .result-box h2,
 .result-box h3,
@@ -1132,8 +1147,8 @@ button {
     box-sizing: border-box;
     min-height: 34px;
     border: 1px solid rgba(62, 107, 79, 0.16);
-    border-radius: 6px;
-    background: #fff;
+    border-radius: var(--radius-sm);
+    background: var(--card-bg);
 }
 
 .intake-table input {
@@ -1164,7 +1179,7 @@ button {
     min-width: 56px;
     min-height: 34px;
     border: none;
-    border-radius: 7px;
+    border-radius: var(--radius-pill);
     color: #fff;
     cursor: pointer;
     font-size: 12px;
@@ -1230,8 +1245,8 @@ button {
     gap: 0;
     margin: 18px 0 22px;
     background: var(--card-bg-warm);
-    border: 1px solid var(--border);
-    border-radius: 16px;
+    border: none;
+    border-radius: 20px;
     box-shadow: var(--shadow);
     overflow: hidden;
 }
@@ -1259,16 +1274,17 @@ button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: var(--primary-strong);
-    color: var(--text-on-brand);
-    font-weight: 760;
+    background: var(--container-green);
+    color: var(--on-container-green);
+    font-weight: 800;
     font-size: 13px;
 }
 
 .guided-step-title {
     font-size: 16px;
-    font-weight: 760;
+    font-weight: 700;
     color: var(--text-primary);
+    letter-spacing: -0.01em;
 }
 
 .guided-step-text {
@@ -1284,16 +1300,9 @@ button {
     gap: 10px;
     margin: 26px 0 12px;
     color: var(--text-primary);
-    font-size: 15px;
-    font-weight: 760;
-}
-
-.home-section-label::before {
-    content: '';
-    width: 22px;
-    height: 2px;
-    background: var(--accent);
-    border-radius: var(--radius-pill);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
 }
 
 .home-utility-grid {
@@ -1324,10 +1333,9 @@ button {
 
 /* ============================ 23. 自动化面板 ============================ */
 .automation-panel {
-    background: var(--bg) !important;
-    border: 1px solid var(--border-strong) !important;
-    border-left: 4px solid var(--accent) !important;
-    border-radius: 12px !important;
+    background: var(--card-bg-muted) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius-lg) !important;
     padding: 18px !important;
     margin: 18px 0 !important;
 }
@@ -1346,7 +1354,7 @@ button {
 }
 
 .automation-panel #generation-progress-bar {
-    background: linear-gradient(90deg, var(--primary-strong), var(--secondary)) !important;
+    background: var(--primary) !important;
 }
 
 /* ============================ 24. 采购清单 ============================ */

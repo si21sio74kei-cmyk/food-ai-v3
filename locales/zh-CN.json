@@ -428,7 +428,9 @@
     "question_remove_fishy": "怎么去除腥味?",
     "input_placeholder": "输入您的问题...",
     "send_button": "发送",
-    "ai_thinking_short": "AI正在思考..."
+    "ai_thinking_short": "AI正在思考...",
+    "memory_badge": "3 天记忆中",
+    "memory_divider": "— 以下为近 3 天的对话记忆 —"
   },
   "camera": {
     "title": "拍照识菜",

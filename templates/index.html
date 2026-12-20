@@ -9,11 +9,8 @@
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
     <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
-    <!-- Web 字体：霞鹜文楷标准版（标题/品牌温度感）+ 霞鹜文楷 Screen（屏幕优化）；
-         正文用系统黑体栈（零加载成本，跨平台清晰）；display=swap 保证离线/网差立即回退，不阻塞首屏 -->
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" media="print" onload="this.media='all'">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.7.0/style.css" media="print" onload="this.media='all'">
+    <!-- 字体统一使用系统字体栈（SF Pro / 苹方 / 微软雅黑）：零加载成本、离线可用、
+         跨平台一致，且不依赖外部 CDN（与 CSP 的 self-only 策略保持一致）。 -->
     <link rel="stylesheet" href="/static/css/main.css">
     <link rel="stylesheet" href="/static/css/enhancements.css">
     <script src="/static/js/security.js"></script>
@@ -28,8 +25,8 @@
 </head>
 <body class="senior-friendly">
     <!-- ⏳ 启动加载遮罩：数据就绪前保持画面干净，避免闪现空白/旧内容 -->
-    <div id="app-loading" style="position: fixed; inset: 0; background: #F7F9F6; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.45s ease;">
-        <div style="font-family: 'LXGW WenKai', 'LXGW WenKai Screen', 'Noto Serif SC', 'STSong', serif; font-size: 22px; color: #3E6B4F; letter-spacing: 0.5px;">🌿 FoodGuardian AI</div>
+    <div id="app-loading" style="position: fixed; inset: 0; background: var(--bg); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.45s ease;">
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; font-size: 21px; font-weight: 700; color: var(--primary-strong); letter-spacing: -0.01em;">🌿 FoodGuardian AI</div>
         <div style="width: 128px; height: 2px; background: rgba(62,107,79,0.12); margin-top: 20px; border-radius: 1px; overflow: hidden;">
             <div style="width: 42%; height: 100%; background: #3E6B4F; border-radius: 1px; animation: appLoadingSlide 1.1s ease-in-out infinite;"></div>
         </div>
@@ -376,8 +373,8 @@
                         </div>
                     </div>
                     <!-- 进度条 -->
-                    <div style="background: rgba(255,255,255,0.6); border-radius: 10px; height: 8px; overflow: hidden; margin-top: 8px;">
-                        <div id="generation-progress-bar" style="background: linear-gradient(90deg, var(--success), #66BB6A); height: 100%; width: 0%; transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1); border-radius: 10px;"></div>
+                    <div style="background: var(--surface-hover); border-radius: 10px; height: 8px; overflow: hidden; margin-top: 8px;">
+                        <div id="generation-progress-bar" style="background: var(--success); height: 100%; width: 0%; transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1); border-radius: 10px;"></div>
                     </div>
                 </div>
 
@@ -476,8 +473,13 @@
         <!-- AI助手页 -->
         <div id="page-chat" class="page">
             <div class="card">
-                <div class="card-title" data-i18n="chat.title">AI 对话助手</div>
-                <div class="card-subtitle" data-i18n="chat.subtitle">有任何关于食谱、营养、烹饪的问题,都可以问我!</div>
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+                    <div>
+                        <div class="card-title" data-i18n="chat.title">AI 对话助手</div>
+                        <div class="card-subtitle" data-i18n="chat.subtitle">有任何关于食谱、营养、烹饪的问题,都可以问我!</div>
+                    </div>
+                    <span id="chat-memory-badge" hidden style="flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--container-green); color: var(--on-container-green); font-size: 12.5px; font-weight: 600;">🧠 <span data-i18n="chat.memory_badge">3 天记忆中</span></span>
+                </div>
                 
                 <!-- 快捷问题（原版有，Web版缺失） -->
                 <div style="margin-bottom: 16px;">
@@ -490,7 +492,7 @@
                     </div>
                 </div>
                 
-                <div id="chat-messages" style="min-height: 450px; max-height: 650px; overflow-y: auto; overflow-x: hidden; overflow-wrap: break-word; margin: 20px 0; padding: 20px; background: rgba(255, 255, 255, 0.7); border-radius: 16px; border: 1px solid var(--card-border);"></div>
+                <div id="chat-messages" style="min-height: 450px; max-height: 650px; overflow-y: auto; overflow-x: hidden; overflow-wrap: break-word; margin: 20px 0; padding: 20px; background: color-mix(in srgb, var(--card-bg) 72%, transparent); border-radius: 16px; border: 1px solid var(--border);"></div>
                 
                 <div class="inline-action-row chat-input-row" style="display: flex; gap: 12px;">
                     <input type="text" id="chat-input" class="input-field" data-i18n-placeholder="chat.input_placeholder" placeholder="输入您的问题..." style="flex: 1;" onkeypress="if(event.key==='Enter') sendChat()">
@@ -625,7 +627,7 @@
                     <p data-i18n="about.description">智能食谱与环保教育平台</p>
                     <p data-i18n="about.copyright">© 2026 保留所有权利 · 内容仅用于教育与科普目的。</p>
                 </div>
-                <div id="shopping-price-feedback" style="margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--card-border);">
+                <div id="shopping-price-feedback" style="margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border);">
                     <label class="input-label" for="shopping-actual-price" data-i18n="shopping.actual_price_label">本次实际采购总价（元）</label>
                     <div class="inline-action-row" style="display: flex; gap: 10px; align-items: stretch;">
                         <input type="number" id="shopping-actual-price" class="input-field" min="0.01" max="1000000" step="0.01" data-i18n-placeholder="shopping.actual_price_placeholder" placeholder="例如：86.50" style="flex: 1;">
@@ -643,7 +645,7 @@
                 <div class="card-subtitle" data-i18n="voice.interaction_subtitle">语音转文字 · 一键问 AI</div>
 
                 <!-- 语音输入显示区 -->
-                <div style="background: rgba(255,255,255,0.5); border-radius: 15px; padding: 20px; margin-bottom: 20px; min-height: 250px;">
+                <div style="background: color-mix(in srgb, var(--card-bg) 50%, transparent); border-radius: 15px; padding: 20px; margin-bottom: 20px; min-height: 250px;">
                     <div style="font-weight: 600; margin-bottom: 10px; color: var(--text-primary);" data-i18n="voice.voice_input_label">📢 语音输入</div>
                     <textarea id="voice-input-display" style="width: 100%; min-height: 200px; border: none; background: transparent; font-size: 16px; resize: vertical; outline: none;" data-i18n-placeholder="voice.voice_input_placeholder" placeholder="正在初始化，请稍候..."></textarea>
                 </div>
@@ -783,10 +785,10 @@
     </div>
 
     <div id="recovery-code-modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.52); z-index: 3200; align-items: center; justify-content: center; padding: 16px;">
-        <div style="background: white; width: min(420px, 100%); padding: 28px; border-radius: 8px; box-shadow: 0 18px 50px rgba(0,0,0,0.25);">
-            <h2 style="margin: 0 0 10px; font-size: 20px;" data-i18n="auth.recovery_code_title">保存账号恢复码</h2>
+        <div style="background: var(--card-bg); width: min(420px, 100%); padding: 28px; border-radius: 24px; box-shadow: var(--shadow-lg);">
+            <h2 style="margin: 0 0 10px; font-size: 20px; color: var(--text-primary);" data-i18n="auth.recovery_code_title">保存账号恢复码</h2>
             <p style="color: var(--text-secondary); line-height: 1.6;" data-i18n="auth.recovery_code_once">该恢复码只显示一次。忘记密码时需要它，请妥善保存。</p>
-            <div id="recovery-code-value" style="font: 700 22px/1.4 ui-monospace, monospace; letter-spacing: 2px; background: var(--background); border: 1px solid var(--card-border); padding: 16px; text-align: center; overflow-wrap: anywhere;"></div>
+            <div id="recovery-code-value" style="font: 700 22px/1.4 ui-monospace, monospace; letter-spacing: 2px; color: var(--text-primary); background: var(--card-bg-muted); border: 1px solid var(--border); padding: 16px; text-align: center; overflow-wrap: anywhere;"></div>
             <button type="button" class="btn btn-primary" style="width: 100%; margin-top: 18px;" onclick="copyRecoveryCode()" data-i18n="auth.copy_recovery_code">复制恢复码</button>
             <button type="button" class="btn btn-secondary" style="width: 100%; margin-top: 10px;" onclick="closeRecoveryCodeModal()" data-i18n="common.confirm">我已妥善保存</button>
         </div>
@@ -794,7 +796,7 @@
 
     <!-- 7天历史记录模态框 -->
     <div id="history-modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 3000; justify-content: center; align-items: center;">
-        <div style="background: white; border-radius: 20px; padding: 30px; max-width: 800px; width: 90%; max-height: 80vh; overflow-y: auto;">
+        <div style="background: var(--card-bg); border-radius: 20px; padding: 30px; max-width: 800px; width: 90%; max-height: 80vh; overflow-y: auto;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
                 <h2 style="margin: 0;" data-i18n="home.history_modal_title">近 7 天摄入记录</h2>
                 <button onclick="closeHistoryModal()" style="background: none; border: none; font-size: 24px; cursor: pointer;">×</button>
@@ -805,20 +807,20 @@
 
     <!-- 拍照识菜模态框 -->
     <div id="image-recognition-modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 3000; justify-content: center; align-items: center;">
-        <div style="background: white; border-radius: 24px; padding: 0; max-width: 900px; width: 95%; max-height: 90vh; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.3);">
+        <div style="background: var(--card-bg); border-radius: 24px; padding: 0; max-width: 900px; width: 95%; max-height: 90vh; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.3);">
             <!-- 头部 -->
-            <div style="background: linear-gradient(135deg, var(--primary), var(--secondary)); padding: 24px 30px; display: flex; justify-content: space-between; align-items: center;">
+            <div style="background: var(--primary-strong); padding: 24px 30px; display: flex; justify-content: space-between; align-items: center;">
                 <div>
                     <h2 style="margin: 0; color: white; font-size: 24px;" data-i18n="camera.title"> 拍照识菜</h2>
                     <div style="color: rgba(255,255,255,0.9); font-size: 14px; margin-top: 4px;" data-i18n="camera.subtitle">上传食材图片，AI 自动识别</div>
                 </div>
                 <button onclick="closeImageRecognitionModal()" style="background: rgba(255,255,255,0.2); border: none; width: 36px; height: 36px; border-radius: 50%; color: white; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s;">✕</button>
             </div>
-            
+
             <!-- 内容区 -->
             <div class="image-modal-body" style="padding: 30px; overflow-y: auto; max-height: calc(90vh - 100px); display: flex; flex-direction: column;">
                 <!-- 图片预览区 -->
-                <div id="image-preview-area" style="width: 100%; min-height: 350px; max-height: 450px; background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%); border-radius: 16px; display: flex; justify-content: center; align-items: center; margin-bottom: 24px; border: 3px dashed var(--primary); transition: all 0.3s; overflow: hidden; position: relative; flex-shrink: 0;">
+                <div id="image-preview-area" style="width: 100%; min-height: 350px; max-height: 450px; background: var(--card-bg-muted); border-radius: 16px; display: flex; justify-content: center; align-items: center; margin-bottom: 24px; border: 3px dashed var(--primary); transition: all 0.3s; overflow: hidden; position: relative; flex-shrink: 0;">
                     <div style="text-align: center; color: var(--text-secondary); padding: 20px;">
                         <div style="font-size: 72px; margin-bottom: 16px; opacity: 0.6;">📷</div>
                         <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;" data-i18n="camera.upload_hint">点击上传或拖拽图片到此处</div>
@@ -845,7 +847,7 @@
                 
                 <!-- 识别结果 -->
                 <div id="recognition-result" style="display: none;">
-                    <div style="background: linear-gradient(135deg, rgba(255,140,66,0.1) 0%, rgba(255,179,71,0.1) 100%); border-radius: 16px; padding: 24px; border-left: 4px solid var(--primary);">
+                    <div style="background: var(--container-green); border-radius: 18px; padding: 24px;">
                         <div style="font-weight: 700; font-size: 18px; color: var(--primary); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
                             <span>✨</span>
                             <span data-i18n="camera.recognition_result">识别结果</span>
@@ -854,7 +856,7 @@
                         <!-- 🆕 可编辑的食材输入框 -->
                         <div style="margin-bottom: 16px;">
                             <label style="display: block; font-size: 14px; color: var(--text-secondary); margin-bottom: 8px; font-weight: 600;" data-i18n="camera.recognized_label">📝 识别到的食材（可编辑）：</label>
-                            <textarea id="recognized-ingredients-input" style="width: 100%; min-height: 80px; padding: 12px; border: 2px solid var(--separator); border-radius: 10px; font-size: 15px; resize: vertical; outline: none; transition: all 0.3s;" data-i18n-placeholder="camera.recognized_placeholder" placeholder="例如：西红柿,鸡蛋,青椒"></textarea>
+                            <textarea id="recognized-ingredients-input" style="width: 100%; min-height: 80px; padding: 12px; border: 2px solid var(--border); border-radius: 10px; font-size: 15px; resize: vertical; outline: none; transition: all 0.3s; background: var(--card-bg); color: var(--text-primary);" data-i18n-placeholder="camera.recognized_placeholder" placeholder="例如：西红柿,鸡蛋,青椒"></textarea>
                             <div style="font-size: 12px; color: var(--text-secondary); margin-top: 6px; opacity: 0.8;" data-i18n="camera.edit_hint">💡 提示：如果识别不准确，您可以手动修改，用逗号分隔</div>
                         </div>
                         
@@ -863,7 +865,7 @@
                             ✅ 确认并录入摄入数据
                         </button>
                         
-                        <div id="recognition-content" style="color: var(--text-primary); line-height: 1.8; font-size: 15px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--separator);"></div>
+                        <div id="recognition-content" style="color: var(--text-primary); line-height: 1.8; font-size: 15px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border);"></div>
                     </div>
                 </div>
             </div>

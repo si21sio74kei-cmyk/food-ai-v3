@@ -8,7 +8,7 @@ import re
 import secrets
 import sqlite3
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from flask import request, session
 
@@ -461,6 +461,34 @@ def local_ensure_user_data_row(user_id, username):
     return local_save_user_data(user_id, build_initial_user_data(username))
 
 
+def session_user_exists(user_id, backend=None):
+    """校验会话对应的账号行是否仍存在（防"幽灵会话"）。
+
+    返回 True/False；None 表示无法判定（数据库不可达或未启用账号库），
+    调用方对 None 应保持会话（fail-open），避免误伤正常登录。
+    """
+    backend = backend or get_current_auth_backend()
+    if backend == 'local':
+        if not is_local_auth_enabled():
+            return None
+        conn = None
+        try:
+            conn = local_db_connect()
+            row = conn.execute('SELECT 1 FROM users WHERE id = ?', (user_id,)).fetchone()
+            return bool(row)
+        except Exception:
+            return None
+        finally:
+            if conn:
+                conn.close()
+    if is_db_configured():
+        rows = _rt_db_request('GET', 'users', params={'id': f'eq.{user_id}', 'select': 'id'})
+        if rows is None:
+            return None
+        return len(rows) > 0
+    return None
+
+
 def get_current_user():
     """获取当前登录用户（来自签名会话 Cookie）"""
     user_id = session.get('user_id')
@@ -494,13 +522,25 @@ def default_user_data():
     }
 
 
-def sanitize_persisted_user_data(data):
-    """只持久化应用需要跨设备保留的数据，聊天记录不入库。"""
+def sanitize_persisted_user_data(data, allow_chat_history=False):
+    """只持久化应用需要跨设备保留的数据。
+
+    chat_history（AI 对话 3 天记忆）默认剥离：前端无法通过 /api/data 伪造注入；
+    仅聊天后端通过 save_data(..., allow_chat_history=True) 写入时保留，
+    并在此处统一做 3 天窗口清理与结构规范化。
+    """
     clean = default_user_data()
     if isinstance(data, dict):
         for key in clean:
             if key in data:
                 clean[key] = data[key]
+
+    # —— AI 对话 3 天记忆（仅内部写入通道放行）——
+    # 规则：保留最近 3 天（72 小时）内的 user/assistant 消息，超期自动清空。
+    if allow_chat_history:
+        clean['chat_history'] = sanitize_chat_history(
+            data.get('chat_history') if isinstance(data, dict) else None
+        )
 
     # 摄入记录使用滚动 7 天窗口：今天及之前 6 天保留，第 8 天起自动删除。
     today = now_china().date()
@@ -543,6 +583,41 @@ def sanitize_persisted_user_data(data):
     }
 
     return clean
+
+
+# AI 对话记忆窗口：3 天（72 小时），超期自动清空；单账号最多保留 60 条。
+CHAT_MEMORY_MAX_AGE = timedelta(days=3)
+CHAT_MEMORY_STORE_LIMIT = 60
+
+
+def sanitize_chat_history(history):
+    """规范化并裁剪 AI 对话记忆：只留近 3 天、结构合法的 user/assistant 消息。"""
+    if not isinstance(history, list):
+        return []
+    cutoff = now_china() - CHAT_MEMORY_MAX_AGE
+    kept = []
+    for entry in history:
+        if not isinstance(entry, dict):
+            continue
+        role = entry.get('role')
+        content = entry.get('content')
+        if role not in ('user', 'assistant') or not isinstance(content, str):
+            continue
+        content = content.strip()
+        if not content:
+            continue
+        try:
+            ts = datetime.fromisoformat(str(entry.get('ts', '')))
+        except (TypeError, ValueError):
+            continue  # 缺失/非法时间戳的旧记录视为过期，直接清除
+        if ts < cutoff:
+            continue
+        kept.append({
+            'role': role,
+            'content': content[:2000],
+            'ts': ts.isoformat()
+        })
+    return kept[-CHAT_MEMORY_STORE_LIMIT:]
 
 
 def build_initial_user_data(username):
@@ -708,7 +783,7 @@ def load_data():
                     local_replace_intake_records(user['id'], legacy_records)
                     table_records = local_load_intake_records(user['id']) or []
                 data['daily_intake_records'] = table_records
-            clean = sanitize_persisted_user_data(data)
+            clean = sanitize_persisted_user_data(data, allow_chat_history=True)
             if clean != data or legacy_records:
                 local_save_user_data(user['id'], clean)
             return clean
@@ -728,7 +803,7 @@ def load_data():
                     if cloud_replace_intake_records(user['id'], legacy_records):
                         table_records = cloud_load_intake_records(user['id']) or []
                 data['daily_intake_records'] = table_records
-            clean = sanitize_persisted_user_data(data)
+            clean = sanitize_persisted_user_data(data, allow_chat_history=True)
             if clean != data or (table_records is not None and legacy_records):
                 profile = dict(clean)
                 if table_records is not None:
@@ -751,9 +826,13 @@ def load_data():
     _guest_save(guest_id, clean)
     return clean
 
-def save_data(data):
-    """保存数据；返回是否已写入当前账号的持久化存储。"""
-    data = sanitize_persisted_user_data(data)
+def save_data(data, allow_chat_history=False):
+    """保存数据；返回是否已写入当前账号的持久化存储。
+
+    allow_chat_history：仅聊天后端写 AI 对话 3 天记忆时置 True；
+    默认 False 保证前端永远无法通过 /api/data 注入聊天记录。
+    """
+    data = sanitize_persisted_user_data(data, allow_chat_history=allow_chat_history)
 
     # ① 已登录 → 写入该账号对应后端
     user = get_current_user()
@@ -907,6 +986,7 @@ __all__ = [
     'auth_attempt_key',
     'build_initial_user_data',
     'build_supabase_headers',
+    'session_user_exists',
     'clear_auth_failures',
     'cloud_load_intake_records',
     'cloud_replace_intake_records',
@@ -938,6 +1018,7 @@ __all__ = [
     'normalize_intake_record',
     'record_auth_failure',
     'sanitize_persisted_user_data',
+    'sanitize_chat_history',
     'save_data',
     'summarize_fridge_expiry',
     'update_user_credentials',
