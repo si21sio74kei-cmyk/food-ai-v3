@@ -355,10 +355,16 @@ def local_replace_intake_records(user_id, records):
         now = now_china().isoformat()
         conn = local_db_connect()
         conn.execute('DELETE FROM intake_records WHERE user_id = ?', (user_id,))
+        seen_ids = set()
         for position, raw in enumerate(records or []):
             record = normalize_intake_record(raw, user_id, position)
             if not record:
                 continue
+            # 防御：同一账号内若出现重复 id（旧数据或外部注入），重新生成，
+            # 避免 UNIQUE 冲突让整批记录写入失败。
+            if record['id'] in seen_ids:
+                record['id'] = str(uuid.uuid4())
+            seen_ids.add(record['id'])
             conn.execute(
                 '''INSERT INTO intake_records
                    (id, user_id, record_date, record_time, meal_type, vegetables,
@@ -522,13 +528,24 @@ def default_user_data():
     }
 
 
-def sanitize_persisted_user_data(data, allow_chat_history=False):
+def sanitize_persisted_user_data(data, allow_chat_history=False, user_id=None):
     """只持久化应用需要跨设备保留的数据。
 
     chat_history（AI 对话 3 天记忆）默认剥离：前端无法通过 /api/data 伪造注入；
     仅聊天后端通过 save_data(..., allow_chat_history=True) 写入时保留，
     并在此处统一做 3 天窗口清理与结构规范化。
+
+    user_id：写入摄入记录 id 时纳入 seed，避免不同账号在相同日期/时间/克数下
+    生成相同主键（intake_records.id 为全局主键，跨账号碰撞会导致第二个账号整批
+    写入失败、数据静默丢失）。未显式传入时尝试从会话上下文获取当前账号。
     """
+    if user_id is None:
+        try:
+            current = get_current_user()
+            user_id = current['id'] if current else ''
+        except RuntimeError:
+            # 无 Flask 请求上下文（如单元测试直接调用），退化为不带账号 seed
+            user_id = ''
     clean = default_user_data()
     if isinstance(data, dict):
         for key in clean:
@@ -552,7 +569,7 @@ def sanitize_persisted_user_data(data, allow_chat_history=False):
     if isinstance(records, list):
         normalized_records = []
         for position, record in enumerate(records):
-            normalized = normalize_intake_record(record, position=position)
+            normalized = normalize_intake_record(record, user_id or '', position=position)
             if normalized and normalized.get('date') in allowed_dates:
                 normalized_records.append(normalized)
         clean['daily_intake_records'] = normalized_records
@@ -671,10 +688,15 @@ def cloud_replace_intake_records(user_id, records):
     """把当前用户的滚动 7 天记录写入 Supabase 独立表。"""
     now = now_china().isoformat()
     payload = []
+    seen_ids = set()
     for position, raw in enumerate(records or []):
         record = normalize_intake_record(raw, user_id, position)
         if not record:
             continue
+        # 防御：同批重复 id 重新生成，避免云端 merge-duplicates 相互覆盖。
+        if record['id'] in seen_ids:
+            record['id'] = str(uuid.uuid4())
+        seen_ids.add(record['id'])
         payload.append({
             'id': record['id'], 'user_id': user_id,
             'record_date': record['date'], 'record_time': record['time'],
@@ -832,10 +854,12 @@ def save_data(data, allow_chat_history=False):
     allow_chat_history：仅聊天后端写 AI 对话 3 天记忆时置 True；
     默认 False 保证前端永远无法通过 /api/data 注入聊天记录。
     """
-    data = sanitize_persisted_user_data(data, allow_chat_history=allow_chat_history)
-
     # ① 已登录 → 写入该账号对应后端
     user = get_current_user()
+    data = sanitize_persisted_user_data(
+        data, allow_chat_history=allow_chat_history,
+        user_id=user['id'] if user else ''
+    )
     if user and get_current_auth_backend() == 'local':
         records_ok = local_replace_intake_records(
             user['id'], data.get('daily_intake_records', [])

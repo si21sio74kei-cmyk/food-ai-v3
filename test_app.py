@@ -707,6 +707,44 @@ class TestFoodGuardianAI(unittest.TestCase):
         self.assertEqual(records[0]['date'], day_7)
         self.assertNotIn(day_8, [record['date'] for record in self._read_test_data()['daily_intake_records']])
 
+    def test_intake_records_do_not_collide_across_accounts(self):
+        """回归：两个账号写入完全相同的摄入记录 → id 不碰撞、各自成功落库。
+
+        旧实现用不含 user_id 的确定性 uuid5 生成 intake_records.id（全局主键），
+        不同账号记录相同日期/时间/克数会得到同一 id → 第二个账号 UNIQUE 冲突整批写入
+        失败并静默降级游客，数据丢失。此测试锁定该修复。
+        """
+        from datetime import datetime, timedelta, timezone
+        today = datetime.now(timezone(timedelta(hours=8))).strftime('%Y-%m-%d')
+        identical_records = [
+            {'date': today, 'time': '08:00', 'vegetables': 100, 'fruits': 50, 'meat': 30, 'eggs': 20},
+            {'date': today, 'time': '18:00', 'vegetables': 200, 'fruits': 70, 'meat': 80, 'eggs': 10},
+        ]
+
+        # 账号 A：写入
+        client_a = self._client
+        body_a = client_a.post('/api/data', json={'daily_intake_records': identical_records}).get_json()
+        self.assertTrue(body_a['success'])
+        rec_a = client_a.get('/api/data').get_json()['data']['daily_intake_records']
+        self.assertEqual(len(rec_a), 2)
+
+        # 账号 B（独立会话 + 独立本地账号）：写入完全相同内容
+        client_b = fga.app.test_client()
+        username_b = 't_' + uuid.uuid4().hex[:10]
+        reg_b = client_b.post('/api/auth/register', json={
+            'username': username_b, 'password': 'secret123'
+        }).get_json()
+        self.assertTrue(reg_b['success'])
+        body_b = client_b.post('/api/data', json={'daily_intake_records': identical_records}).get_json()
+        self.assertTrue(body_b['success'], f'账号 B 写入失败: {body_b}')
+        rec_b = client_b.get('/api/data').get_json()['data']['daily_intake_records']
+        self.assertEqual(len(rec_b), 2)
+
+        # 两个账号的 id 必须不同（按账号隔离），且都真实落库
+        ids_a = {r['id'] for r in rec_a}
+        ids_b = {r['id'] for r in rec_b}
+        self.assertFalse(ids_a & ids_b, '不同账号的摄入记录 id 不应相同')
+
     def test_generation_progress_is_scoped_to_current_day(self):
         """三餐进度 → 跨日自动归零，同一天保留且最多为 3。"""
         today = fga.datetime(2026, 9, 21, 9, 0, tzinfo=fga.CHINA_TZ)
