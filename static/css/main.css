@@ -246,6 +246,14 @@ button {
     to   { opacity: 1; transform: translateY(0); }
 }
 
+/* 启动遮罩进度条的滑动关键帧：index.html 的内层条引用了 appLoadingSlide 动画，
+   此前缺失定义导致进度条静止在 42%（看起来卡一半）。补齐往返滑动，加载期间有明确动效。 */
+@keyframes appLoadingSlide {
+    0%   { transform: translateX(-100%) scaleX(0.6); }
+    50%  { transform: translateX(140%) scaleX(1); }
+    100% { transform: translateX(-100%) scaleX(0.6); }
+}
+
 /* ============================ 5. 卡片（Apple：无边框，靠阴影分层） ============================ */
 .card {
     background: var(--card-bg-warm);
