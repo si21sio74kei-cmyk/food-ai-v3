@@ -1,8 +1,10 @@
 /* FoodGuardian AI Service Worker - Static Asset Caching Only */
-const CACHE_NAME = 'fgai-static-v3-6';
+const CACHE_NAME = 'fgai-static-v3-9';
 const PRECACHE_URLS = [
   '/static/css/main.css',
   '/static/css/enhancements.css',
+  '/static/css/auth-stage.css',
+  '/static/css/motion-apple.css',
   '/static/js/i18n.js',
   '/static/js/security.js',
   '/static/js/theme.js',
@@ -11,8 +13,11 @@ const PRECACHE_URLS = [
   '/static/js/pwa.js',
   '/static/js/fridge.js',
   '/static/js/voice.js',
+  '/static/js/auth-stage.js',
   '/static/js/auth.js',
+  '/static/js/motion-apple.js',
   '/static/js/app.js',
+  '/static/icons/brand-logo.svg',
   '/static/icons/icon-192.png',
   '/locales/zh-CN.json',
   '/locales/en-US.json'

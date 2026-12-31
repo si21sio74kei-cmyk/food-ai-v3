@@ -34,6 +34,10 @@ bp = Blueprint('ai', __name__)
 CHAT_MEMORY_CONTEXT_MESSAGES = 12
 CHAT_MEMORY_MESSAGE_MAX_CHARS = 600
 
+# 单条用户消息长度上限：防止超长文本放大 AI token 成本与请求耗时。
+CHAT_MESSAGE_MAX_LENGTH = 8000
+CHAT_MESSAGE_TOO_LONG_ERROR = '消息过长，请控制在 8000 字以内'
+
 
 def _load_chat_memory():
     """读取当前登录用户的对话记忆（顺带惰性清理过期条目）。游客返回空。"""
@@ -221,6 +225,8 @@ def chat():
     """AI 对话助手"""
     data = request.get_json(silent=True) or {}
     message = data.get('message', '')
+    if not isinstance(message, str) or len(message) > CHAT_MESSAGE_MAX_LENGTH:
+        return jsonify({'success': False, 'error': CHAT_MESSAGE_TOO_LONG_ERROR}), 400
     language = data.get('language', 'zh-CN')  # 🌐 获取语言设置
 
     # 🧠 登录用户 → 注入近 3 天对话记忆；游客保持无记忆
@@ -329,6 +335,10 @@ def chat_stream():
     """AI 对话助手 - SSE流式输出"""
     data = request.get_json(silent=True) or {}
     message = data.get('message', '')
+    if not isinstance(message, str) or len(message) > CHAT_MESSAGE_MAX_LENGTH:
+        def _too_long():
+            yield f"data: {json.dumps({'error': CHAT_MESSAGE_TOO_LONG_ERROR}, ensure_ascii=False)}\n\n"
+        return Response(_too_long(), mimetype='text/event-stream')
     language = data.get('language', 'zh-CN')
 
     # 🧠 登录用户 → 注入近 3 天对话记忆；游客保持无记忆

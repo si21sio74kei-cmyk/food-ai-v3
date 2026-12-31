@@ -1,6 +1,6 @@
 [project]
 name = "food-guardian-ai"
-version = "3.1.0"
+version = "3.2.0"
 description = "FoodGuardian AI - 智能食谱与家庭环保助手 (Web版)"
 requires-python = ">=3.11"
 readme = "README.md"
@@ -19,8 +19,8 @@ dependencies = [
 # ruff —— 代码风格与静态检查
 # ============================================================
 [tool.ruff]
-# 目标 Python 版本
-target-version = "py39"
+# 目标 Python 版本（与 requires-python >= 3.11 保持一致）
+target-version = "py311"
 # 扫描的目录/文件
 line-length = 100
 
@@ -47,7 +47,7 @@ indent-style = "space"
 # mypy —— 静态类型检查（宽松模式，不强制标注）
 # ============================================================
 [tool.mypy]
-python_version = "3.9"
+python_version = "3.11"
 # 不要求强制类型标注，只做基础检查
 ignore_missing_imports = true
 check_untyped_defs = false

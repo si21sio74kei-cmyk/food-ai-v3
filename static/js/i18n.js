@@ -100,7 +100,13 @@ class I18nManager {
         if (!this.translations[lang]) {
             await this.loadLanguage(lang);
         }
-        
+
+        // 🛡️ 加载失败则放弃切换：避免把界面留在「语言包缺失」状态
+        if (!this.translations[lang]) {
+            console.error(`[i18n] 切换取消：${lang} 语言包加载失败，保持 ${this.currentLang}`);
+            return;
+        }
+
         // 更新当前语言
         this.currentLang = lang;
         localStorage.setItem('fgai_language', lang);
@@ -124,6 +130,19 @@ class I18nManager {
      * 🔧 关键修复：只更新文本节点，不破坏 HTML 结构
      */
     applyTranslations() {
+        // 🛡️ 语言包未就绪时的兜底：先尝试退回中文，仍缺失则整段跳过。
+        // 否则 t() 会返回原始 key，把 HTML 里已有的中文默认文案覆盖成
+        // "auth.guest_mode_button" 这类天书。
+        if (!this.translations[this.currentLang] && this.translations['zh-CN']) {
+            console.warn(`[i18n] ${this.currentLang} 语言包缺失，回退到 zh-CN`);
+            this.currentLang = 'zh-CN';
+            localStorage.setItem('fgai_language', 'zh-CN');
+            document.documentElement.lang = 'zh-CN';
+        }
+        if (!this.translations[this.currentLang]) {
+            console.warn(`[i18n] 跳过翻译应用：${this.currentLang} 语言包未加载`);
+            return;
+        }
         const elements = document.querySelectorAll('[data-i18n]');
         elements.forEach(el => {
             const key = el.getAttribute('data-i18n');

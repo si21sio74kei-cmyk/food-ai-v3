@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import food_guardian_ai_2 as fga
+from fgai.config import now_china
 
 # ---- 常量 ----
 DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fgai_local_data.json')
@@ -595,6 +596,41 @@ class TestFoodGuardianAI(unittest.TestCase):
         self.assertEqual(body['ingredients'], '番茄,鸡蛋')
         self.assertEqual(mock_post.call_args.kwargs['json']['model'], 'glm-4v-flash')
 
+    def test_image_recognize_rejects_oversized_payload(self):
+        """拍照识菜 → 超大 base64 被 413 拦截，不进入解码与模型调用"""
+        oversized = 'A' * 14_000_001
+        response = self._create_client().post('/api/image_recognize', json={
+            'image_base64': oversized, 'language': 'zh-CN'
+        })
+        self.assertEqual(response.status_code, 413)
+        self.assertFalse(response.get_json()['success'])
+
+    @patch('food_guardian_ai_2.call_ai_api_stream', side_effect=_mock_ai_stream)
+    def test_chat_rejects_overlong_message(self, mock_stream):
+        """AI 对话 → 超长消息被拦截，不触发 AI 调用（防止 token 成本放大）"""
+        client = self._create_client()
+
+        # 非流式接口：直接 400
+        resp = client.post('/api/chat', json={'message': '啊' * 8001, 'language': 'zh-CN'})
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(resp.get_json()['success'])
+
+        # 流式接口：保持 SSE 契约，通过 error 事件告知前端（前端已有 data.error 处理）
+        resp = client.post('/api/chat_stream', json={'message': '啊' * 8001, 'language': 'zh-CN'})
+        self.assertEqual(resp.status_code, 200)
+        events = self._parse_sse(resp)
+        self.assertTrue(any(e.get('error') for e in events), '应通过 SSE error 事件告知前端')
+
+        mock_stream.assert_not_called()
+
+    @patch('food_guardian_ai_2.call_ai_api_stream', side_effect=_mock_ai_stream)
+    def test_chat_accepts_message_at_limit(self, mock_stream):
+        """AI 对话 → 恰好 8000 字仍可通过（边界不误伤正常长文）"""
+        client = self._create_client()
+        resp = client.post('/api/chat_stream', json={'message': '啊' * 8000, 'language': 'zh-CN'})
+        self.assertEqual(resp.status_code, 200)
+        self._assert_sse(resp)
+
     @patch('food_guardian_ai_2.requests.post')
     def test_voice_recognition_upload_flow(self, mock_post):
         """语音识别 → 音频上传、ASR 参数和文本返回均可用。"""
@@ -906,6 +942,8 @@ class TestFrontendMarkup(unittest.TestCase):
             os.path.join('templates', 'index.html'),
             os.path.join('static', 'css', 'main.css'),
             os.path.join('static', 'css', 'enhancements.css'),
+            os.path.join('static', 'css', 'auth-stage.css'),
+            os.path.join('static', 'css', 'motion-apple.css'),
             os.path.join('static', 'js', 'security.js'),
             os.path.join('static', 'js', 'theme.js'),
             os.path.join('static', 'js', 'stream.js'),
@@ -913,7 +951,9 @@ class TestFrontendMarkup(unittest.TestCase):
             os.path.join('static', 'js', 'pwa.js'),
             os.path.join('static', 'js', 'fridge.js'),
             os.path.join('static', 'js', 'voice.js'),
+            os.path.join('static', 'js', 'auth-stage.js'),
             os.path.join('static', 'js', 'auth.js'),
+            os.path.join('static', 'js', 'motion-apple.js'),
             os.path.join('static', 'js', 'app.js'),
         ):
             full = os.path.join(base, rel)
@@ -1346,8 +1386,27 @@ class TestAuthSystem(unittest.TestCase):
         self.assertFalse(body['success'])
         self.assertGreater(body['retry_after'], 0)
 
+    def test_register_rolls_back_user_when_data_init_fails(self):
+        """注册 → 数据行初始化失败时回滚账号行，用户可立即重试而不撞「已被注册」"""
+        fake_db = self.fake_db
+
+        def failing_db_request(method, path, params=None, json_body=None, extra_headers=None):
+            if path == 'user_data' and method == 'POST':
+                return None  # 模拟云端写入失败
+            return fake_db(method, path, params, json_body, extra_headers)
+
+        with patch('food_guardian_ai_2.db_request', failing_db_request):
+            resp = self.client.post('/api/auth/register',
+                                    json={'username': 'rollback_user', 'password': 'secret123'})
+        self.assertFalse(resp.get_json()['success'])
+        self.assertEqual(len(fake_db.users), 0, '账号行应被回滚，不留死账号')
+
+        # 恢复后可正常注册同名账号
+        retry = self.client.post('/api/auth/register',
+                                 json={'username': 'rollback_user', 'password': 'secret123'})
+        self.assertTrue(retry.get_json()['success'])
+
     def test_register_duplicate_username(self):
-        """重复用户名 → 拒绝"""
         self.client.post('/api/auth/register', json={'username': 'alice', 'password': 'secret123'})
         resp = self.client.post('/api/auth/register',
                                 json={'username': 'alice', 'password': 'other123'})
@@ -1775,6 +1834,8 @@ class TestV31SecurityAndEnhancements(unittest.TestCase):
         for asset in (
             '/static/css/main.css',
             '/static/css/enhancements.css',
+            '/static/css/auth-stage.css',
+            '/static/css/motion-apple.css',
             '/static/js/security.js',
             '/static/js/theme.js',
             '/static/js/stream.js',
@@ -1782,8 +1843,11 @@ class TestV31SecurityAndEnhancements(unittest.TestCase):
             '/static/js/pwa.js',
             '/static/js/fridge.js',
             '/static/js/voice.js',
+            '/static/js/auth-stage.js',
             '/static/js/auth.js',
+            '/static/js/motion-apple.js',
             '/static/js/app.js',
+            '/static/icons/brand-logo.svg',
         ):
             r = self.client.get(asset)
             try:
@@ -1840,7 +1904,9 @@ class TestV31SecurityAndEnhancements(unittest.TestCase):
         self.assertIn('rewrites', cfg)
 
         resp = self.client.post('/api/fridge/add', data='', content_type='text/plain')
-        self.assertEqual(resp.status_code, 200)
+        # 空请求体不应 500；现在是明确的参数校验失败（400）
+        self.assertIn(resp.status_code, (200, 400))
+        self.assertLess(resp.status_code, 500)
 
 
 class TestDataBoundaryOps(unittest.TestCase):
@@ -1881,21 +1947,69 @@ class TestDataBoundaryOps(unittest.TestCase):
 
     # ---- 冰箱删除边界 ----
     def test_fridge_delete_valid_and_invalid_index(self):
-        """冰箱删除 → 有效索引删除成功，越界/负索引返回 success=False 而非 500"""
+        """冰箱删除 → 有效索引删除成功，越界/负索引返回明确错误而非 500"""
         self.client.post('/api/fridge/add', json={'name': '苹果', 'quantity': 2, 'unit': '个'})
         self.client.post('/api/fridge/add', json={'name': '鸡蛋', 'quantity': 3, 'unit': '个'})
 
-        # 有效删除
+        # 有效删除（兼容旧版数字索引）
         resp = self.client.delete('/api/fridge/delete/0')
         self.assertEqual(resp.status_code, 200)
         data = resp.get_json()
         self.assertTrue(data['success'])
         self.assertEqual(len(data['inventory']), 1)
 
-        # 越界索引 → 不 500，返回明确错误
+        # 越界索引 → 不 500，返回 404 + 明确错误
         resp = self.client.delete('/api/fridge/delete/99')
-        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.status_code, 404)
         self.assertFalse(resp.get_json()['success'])
+
+    def test_fridge_delete_by_id_targets_exact_item(self):
+        """冰箱删除 → 按记录 id 精确删除，不受列表顺序与并发影响"""
+        self.client.post('/api/fridge/add', json={'name': '苹果', 'quantity': 2, 'unit': '个'})
+        self.client.post('/api/fridge/add', json={'name': '鸡蛋', 'quantity': 3, 'unit': '个'})
+
+        listing = self.client.get('/api/fridge/list').get_json()['inventory']
+        self.assertEqual(len(listing), 2)
+        target = next(it for it in listing if it['name'] == '鸡蛋')
+        self.assertTrue(target.get('id'), '冰箱条目应带 id')
+
+        resp = self.client.delete(f"/api/fridge/delete/{target['id']}")
+        self.assertEqual(resp.status_code, 200)
+        remaining = resp.get_json()['inventory']
+        self.assertEqual(len(remaining), 1)
+        self.assertEqual(remaining[0]['name'], '苹果')
+
+        # 同一 id 再次删除 → 404，不再误删其他条目
+        resp = self.client.delete(f"/api/fridge/delete/{target['id']}")
+        self.assertEqual(resp.status_code, 404)
+
+    def test_fridge_add_merges_same_name_and_unit(self):
+        """冰箱添加 → 同名同单位自动合并数量，避免重复条目堆积"""
+        self.client.post('/api/fridge/add', json={'name': '苹果', 'quantity': 2, 'unit': '个'})
+        resp = self.client.post('/api/fridge/add', json={'name': '苹果', 'quantity': 3, 'unit': '个'})
+        self.assertEqual(resp.status_code, 200)
+        data = resp.get_json()
+        self.assertTrue(data.get('merged'))
+        self.assertEqual(len(data['inventory']), 1)
+        self.assertEqual(data['inventory'][0]['quantity'], 5)
+
+        # 不同单位不合并
+        resp = self.client.post('/api/fridge/add', json={'name': '苹果', 'quantity': 500, 'unit': 'g'})
+        self.assertFalse(resp.get_json().get('merged'))
+        self.assertEqual(len(resp.get_json()['inventory']), 2)
+
+    def test_fridge_add_rejects_invalid_fields(self):
+        """冰箱添加 → 非法字段返回 400 而非写入脏数据"""
+        for payload in (
+            {'name': '   ', 'quantity': 1},
+            {'name': '苹果', 'quantity': -5},
+            {'name': '苹果', 'quantity': 'abc'},
+            {'name': '苹果', 'quantity': 999999},
+            {'name': '苹果', 'quantity': 1, 'expiry_date': '2026-13-45'},
+        ):
+            resp = self.client.post('/api/fridge/add', json=payload)
+            self.assertEqual(resp.status_code, 400, payload)
+            self.assertFalse(resp.get_json()['success'])
 
     def test_fridge_delete_negative_index_safe(self):
         """冰箱删除 → 负数索引不崩溃"""
@@ -1908,7 +2022,7 @@ class TestDataBoundaryOps(unittest.TestCase):
 
     # ---- 摄入记录编辑/删除/更新边界 ----
     def test_intake_delete_valid_and_out_of_range(self):
-        """摄入删除 → 有效删除，越界返回 success=False 不 500"""
+        """摄入删除 → 有效删除，越界返回明确错误不 500"""
         records = self._seed_intake_records(3)
         self.assertEqual(len(records), 3)
 
@@ -1918,7 +2032,34 @@ class TestDataBoundaryOps(unittest.TestCase):
         self.assertEqual(len(resp.get_json()['records']), 2)
 
         resp = self.client.delete('/api/intake/delete/99')
+        self.assertEqual(resp.status_code, 404)
+        self.assertFalse(resp.get_json()['success'])
+
+    def test_intake_delete_by_id_hits_exact_duplicate(self):
+        """摄入删除 → 两条内容完全相同的记录，按 id 能精确删掉第二条"""
+        self.client.post('/api/save_intake', json={
+            'vegetables': 100, 'fruits': 50, 'meat': 30, 'eggs': 20, 'meal_type': 'lunch',
+        })
+        self.client.post('/api/save_intake', json={
+            'vegetables': 100, 'fruits': 50, 'meat': 30, 'eggs': 20, 'meal_type': 'lunch',
+        })
+        listing = self.client.get('/api/data').get_json()['data']['daily_intake_records']
+        today = [r for r in listing if r.get('date') == now_china().strftime('%Y-%m-%d')]
+        self.assertEqual(len(today), 2)
+        ids = [r['id'] for r in today]
+        self.assertEqual(len(set(ids)), 2, '两条相同记录应拥有不同 id')
+
+        resp = self.client.delete(f'/api/intake/delete/{ids[1]}')
         self.assertEqual(resp.status_code, 200)
+        after = resp.get_json()['records']
+        self.assertEqual(len(after), 1)
+        self.assertEqual(after[0]['id'], ids[0], '应保留第一条，删掉第二条')
+
+    def test_intake_edit_out_of_range(self):
+        """摄入编辑 → 越界索引返回明确错误"""
+        self._seed_intake_records(1)
+        resp = self.client.put('/api/intake/edit/99', json={'vegetables': 100})
+        self.assertEqual(resp.status_code, 404)
         self.assertFalse(resp.get_json()['success'])
 
     def test_intake_edit_updates_values(self):
@@ -1938,13 +2079,6 @@ class TestDataBoundaryOps(unittest.TestCase):
         self.assertEqual(len(updated), 1)
         self.assertEqual(updated[0]['vegetables'], 250)
 
-    def test_intake_edit_out_of_range(self):
-        """摄入编辑 → 越界索引返回 success=False"""
-        self._seed_intake_records(1)
-        resp = self.client.put('/api/intake/edit/99', json={'vegetables': 100})
-        self.assertEqual(resp.status_code, 200)
-        self.assertFalse(resp.get_json()['success'])
-
     def test_intake_update_rejects_invalid_value(self):
         """摄入更新 → 非法值（负数/超上限/非数字）返回 400"""
         self._seed_intake_records(1)
@@ -1962,7 +2096,7 @@ class TestDataBoundaryOps(unittest.TestCase):
         self.assertEqual(resp.status_code, 400)
 
     def test_intake_update_valid_and_out_of_range(self):
-        """摄入更新 → 有效索引更新，越界返回 success=False"""
+        """摄入更新 → 有效索引更新，越界返回明确错误"""
         self._seed_intake_records(1)
         resp = self.client.put('/api/intake/update/0', json={'vegetables': 300, 'meal_type': 'breakfast'})
         self.assertEqual(resp.status_code, 200)
@@ -1970,6 +2104,7 @@ class TestDataBoundaryOps(unittest.TestCase):
         self.assertEqual(resp.get_json()['record']['vegetables'], 300)
 
         resp = self.client.put('/api/intake/update/99', json={'vegetables': 300})
+        self.assertEqual(resp.status_code, 404)
         self.assertFalse(resp.get_json()['success'])
 
     # ---- 摄入校验边界（validate_intake_values）----
@@ -2047,13 +2182,17 @@ class TestFrontendRuntimeLogic(unittest.TestCase):
         parts = []
         for rel in (
             os.path.join('templates', 'index.html'),
+            os.path.join('static', 'css', 'auth-stage.css'),
+            os.path.join('static', 'css', 'motion-apple.css'),
             os.path.join('static', 'js', 'theme.js'),
             os.path.join('static', 'js', 'stream.js'),
             os.path.join('static', 'js', 'charts.js'),
             os.path.join('static', 'js', 'i18n.js'),
             os.path.join('static', 'js', 'fridge.js'),
             os.path.join('static', 'js', 'voice.js'),
+            os.path.join('static', 'js', 'auth-stage.js'),
             os.path.join('static', 'js', 'auth.js'),
+            os.path.join('static', 'js', 'motion-apple.js'),
             os.path.join('static', 'js', 'app.js'),
         ):
             full = os.path.join(base, rel)
@@ -2096,7 +2235,7 @@ class TestFrontendRuntimeLogic(unittest.TestCase):
         # 全局挂载的函数（window.xxx = 或 global.xxx =）
         defined |= set(_re.findall(r'(?:window|global)\.([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=', html))
         # 排除 HTML 内联 JS 里定义但正则可能漏掉的，以及原生/浏览器函数
-        whitelist = {'handleAuthButtonClick', 'triggerPWAInstall'}
+        whitelist = {'handleAuthButtonClick', 'triggerPWAInstall', 'showPicker', 'focus'}
         missing = called - defined - whitelist
         self.assertEqual(missing, set(), f'onclick 引用了未定义函数: {missing}')
 
@@ -2133,6 +2272,50 @@ class TestFrontendRuntimeLogic(unittest.TestCase):
             result.returncode, 0,
             f'app.js 存在 JS 语法错误:\n{result.stderr}',
         )
+
+    def test_three_state_auth_stage_architecture_and_reuse(self):
+        """三态启动/登录/注册动效 → 单页三态复用、确认密码校验、正反向柔边遮罩与重播彩蛋完整"""
+        base = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(base, 'templates', 'index.html'), encoding='utf-8') as f:
+            index_html = f.read()
+        frontend = self._read_frontend()
+
+        # 核心输入框单实例复用（严禁拆成两套重建）
+        self.assertEqual(index_html.count('id="auth-username"'), 1)
+        self.assertEqual(index_html.count('id="auth-password"'), 1)
+        self.assertEqual(index_html.count('id="auth-confirm-password"'), 1)
+        self.assertEqual(index_html.count('id="auth-submit-btn"'), 1)
+
+        # 三态舞台、双片 S 弧圆标、双层流体波纹、4 快捷图标与重播彩蛋
+        for token in (
+            'id="fg-auth-stage"',
+            'data-state="splash"',
+            'id="fg-logo-piece-a"',
+            'id="fg-logo-piece-b"',
+            'id="fg-logo-sprout"',
+            'id="fg-logo-spark"',
+            'fg-wave-layer--login',
+            'fg-wave-layer--signup',
+            'id="fg-confirm-slot"',
+            'id="fg-forgot-slot"',
+            'id="auth-guest-btn"',
+            'id="fg-quick-recover-btn"',
+            'id="fg-quick-lang-btn"',
+            'id="fg-quick-theme-btn"',
+            'id="fg-replay-splash-btn"',
+            'id="fg-ambient-aura"',
+            'id="fg-trivia-popover"',
+            'fg-tab-indicator',
+            'launchGeometricParticles',
+            'is-goal-achieved',
+            'AUTH_STAGE_CONFIG',
+            'hollowCrossSwapText',
+            'fg-soft-mask-ltr',
+            'fg-soft-mask-rtl',
+            'auth.error_password_mismatch',
+            'replaySplash',
+        ):
+            self.assertIn(token, frontend, f'三态动效缺少关键标记: {token}')
 
 
 if __name__ == '__main__':

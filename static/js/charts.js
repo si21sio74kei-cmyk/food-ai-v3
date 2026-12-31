@@ -63,9 +63,10 @@
 
       const strokeColor = dark ? item.darkColor : item.color;
       const label = en ? item.en : item.zh;
+      const achievedClass = statusClass === 'status-good' ? ' is-goal-achieved' : '';
 
       return `
-        <div class="fg-ring-card" role="group" aria-label="${esc(label)} ${Math.round(value)}g / ${minTarget}-${maxTarget}g">
+        <div class="fg-ring-card${achievedClass}" role="group" aria-label="${esc(label)} ${Math.round(value)}g / ${minTarget}-${maxTarget}g">
           <div class="fg-ring-visual">
             <svg viewBox="0 0 84 84" class="fg-ring-svg" aria-hidden="true">
               <circle class="fg-ring-track" cx="42" cy="42" r="${radius}"></circle>

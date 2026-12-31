@@ -96,6 +96,15 @@ def auth_register():
                               extra_headers={'Prefer': 'resolution=merge-duplicates'}) is not None
     if not saved_ok:
         session.clear()
+        # 🆕 回滚刚创建的账号行：否则用户重试注册会一直撞「该用户名已被注册」，
+        # 而这个账号其实从未可用（无数据行、无法登录），形成死胡同。
+        try:
+            rollback_ok = delete_user(user['id'], backend)
+        except Exception as exc:  # 回滚本身异常不应掩盖原始错误
+            rollback_ok = False
+            log_warn('%s', f"⚠️ [Auth] 注册回滚失败: {exc}")
+        if not rollback_ok:
+            log_warn('%s', f"⚠️ [Auth] 注册回滚未成功，账号 {username} 可能残留，请管理员清理")
         return jsonify({'success': False, 'error': '数据库连接失败，请稍后重试'})
 
     clear_auth_failures(username)

@@ -66,12 +66,32 @@
     "delete_confirm_button": "确认注销",
     "delete_password_required": "请输入密码以确认注销",
     "delete_success": "账号已注销，数据已永久删除",
-    "cancel": "取消"
+    "cancel": "取消",
+    "stage_welcome_title": "欢迎回来",
+    "stage_welcome_subtitle": "从上次绿色餐桌继续你的健康之旅。",
+    "stage_signup_line1": "开启",
+    "stage_signup_line2": "绿色",
+    "stage_signup_line3": "新食光",
+    "stage_back": "返回",
+    "stage_log_in": "登录",
+    "stage_create_account": "创建账号",
+    "stage_confirm_password_placeholder": "确认密码",
+    "error_password_mismatch": "两次输入的密码不一致",
+    "stage_or_continue": "或通过以下快捷方式",
+    "stage_new_here": "新朋友？",
+    "stage_sign_up": "立即注册",
+    "stage_have_account": "已有账号？",
+    "quick_guest": "游客体验",
+    "quick_recover": "恢复码",
+    "quick_language": "中 / EN",
+    "quick_theme": "深浅主题",
+    "stage_replay_title": "重播启动动效（双击波纹区也可触发）",
+    "stage_replay_button": "重播启动动效"
   },
   "home": {
     "welcome_title": "让每一口都不被浪费",
     "welcome_subtitle": "智能食谱 + 环保量化,让家庭用餐更绿色",
-    "tag_realtime": "实时环保 impact",
+    "tag_realtime": "实时环保量化",
     "tag_eco_priority": "环保优先",
     "tag_family_classroom": "适合家庭与课堂演示",
     "tag_local_storage": "本地 + 云端数据",
@@ -491,7 +511,7 @@
     "subtitle": "想吃什么菜?AI 帮你生成购物清单",
     "people_label": "就餐人数",
     "generate_list": "生成采购清单",
-    "dishes_placeholder": "请输入菜品名称(如:番茄炒蛋、红烧肉)",
+    "dishes_placeholder": "如：番茄炒蛋、红烧肉、青菜汤",
     "generating": "生成中...",
     "shopping_items": "采购物品",
     "estimated_cost": "预估费用",
@@ -532,5 +552,11 @@
     "rings_title": "今日四类膳食达标率",
     "trend_title": "近 7 天摄入趋势 (g)",
     "empty_7days": "近 7 天暂无摄入记录，记录第一餐后将自动生成趋势曲线"
+  },
+  "easter": {
+    "guardian_unlocked": "🌿 解锁隐藏彩蛋：地球零浪费守护者！",
+    "trivia_badge": "环保冷知识",
+    "trivia_next": "换一条",
+    "trivia_trigger_title": "发现一条环保小冷知识（双击卡片也可触发）"
   }
 }

@@ -15,42 +15,43 @@
 /* ============================ 1. 设计令牌 ============================ */
 :root {
     /* —— 品牌色（食物 + 森林）——
-       主色采用带青调、更鲜活的森林绿，契合「绿色环保」；
-       辅助/强调色用暖橙与大地棕，呼应「食物 + 家庭温暖」。 */
-    --primary:          #3E6B4F;   /* 主色：鼠尾草森林绿 */
-    --primary-light:    #5A8768;
-    --primary-strong:   #2F543C;   /* 更深的强调（标题/选中态） */
-    --primary-soft:     rgba(62, 107, 79, 0.08);
+       主色采用带青调的鲜绿，比旧版鼠尾草绿更鲜活、更有"新鲜食材"感，
+       同时保持白字对比度 ≥ 4.5:1（实测 5.16:1）；
+       辅助/强调色用更饱和的暖橙与金麦橙，直接刺激食欲。 */
+    --primary:          #2A7B56;   /* 主色：鲜绿（带青调） */
+    --primary-light:    #3E9A70;
+    --primary-strong:   #1F5E40;   /* 更深的强调（标题/选中态） */
+    --primary-soft:     rgba(42, 123, 86, 0.10);
 
-    --secondary:        #C97B3D;   /* 辅助色：暖橙（食物/食欲） */
-    --secondary-light:  #E0A26A;
-    --accent:           #F2A65A;   /* 强调色：金麦橙 */
+    --secondary:        #B5611C;   /* 辅助色：暖橙（文本可用，对白 4.48:1） */
+    --secondary-light:  #E8914A;   /* 光晕/装饰用亮橙 */
+    --accent:           #F29A3D;   /* 强调色：金麦橙 */
     --earth:            #A67C52;   /* 大地棕（稳重点缀） */
 
     /* —— Material 3 色调容器（tonal container）——
        Google 风格的彩色容器层：统计卡、徽章、提示区使用。 */
-    --container-green:   #E3EEE5;   /* 绿色调容器 */
-    --on-container-green:#274E35;
+    --container-green:   #DFF0E6;   /* 绿色调容器 */
+    --on-container-green:#1D5A3C;
     --container-blue:    #E1EDF7;   /* 蓝色调容器（信息） */
     --on-container-blue: #1E4E79;
-    --container-orange:  #FBEADD;   /* 橙色调容器（活力/饮食） */
-    --on-container-orange:#8A4E14;
+    --container-orange:  #FCEBDD;   /* 橙色调容器（活力/饮食） */
+    --on-container-orange:#8A4A12;
     --container-red:     #FBE3DF;
     --on-container-red:  #93321F;
 
     /* —— 中性背景 —— */
-    --bg:               #F5F7F4;   /* 页面底色：带一点绿调的清透白 */
-    --bg-wash-a:        rgba(62, 107, 79, 0.05);  /* 顶部品牌色调晕染 */
-    --bg-wash-b:        rgba(201, 123, 61, 0.04); /* 右侧暖橙晕染 */
+    --bg:               #FAF8F4;   /* 页面底色：微暖白（比冷白更有食物温度） */
+    --bg-wash-a:        rgba(42, 123, 86, 0.06);   /* 顶部品牌色调晕染 */
+    --bg-wash-b:        rgba(232, 145, 74, 0.07);  /* 右侧暖橙晕染 */
     --card-bg:          #FFFFFF;   /* 卡片底 */
     --card-bg-warm:     #FFFFFF;   /* 卡片底（Apple：统一纯白，靠层次而非色温区分） */
-    --card-bg-muted:    #F4F6F3;   /* 次级/结果区底 */
-    --surface-hover:    #EDF2EC;   /* 悬停底 */
+    --card-bg-muted:    #F5F3EE;   /* 次级/结果区底 */
+    --surface-hover:    #F0EEE8;   /* 悬停底 */
 
     /* —— 边框 —— */
     --border:           rgba(28, 42, 33, 0.10);
     --border-strong:    rgba(28, 42, 33, 0.18);
-    --border-focus:     rgba(62, 107, 79, 0.55);
+    --border-focus:     rgba(42, 123, 86, 0.55);
 
     /* —— 文字 —— */
     --text-primary:     #16211A;
@@ -170,24 +171,27 @@ button {
 .logo {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
     font-family: var(--font-brand);
     font-size: 19px;
     font-weight: 700;
     color: var(--text-primary);
-    letter-spacing: 0;
+    letter-spacing: -0.01em;
     white-space: nowrap;
 }
 
-.logo::before {
-    content: '';
-    display: inline-block;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 13%, transparent);
+.logo-brand-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: block;
     flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(42, 123, 86, 0.22);
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.logo:hover .logo-brand-icon {
+    transform: scale(1.06);
 }
 
 .top-actions {
@@ -480,7 +484,7 @@ button {
     display: block;
     min-height: 58px;
     padding: 13px 14px;
-    border: 1px solid rgba(62, 107, 79, 0.12);
+    border: 1px solid rgba(42, 123, 86, 0.12);
     border-radius: 10px;
     background: var(--card-bg-warm);
     color: var(--text-secondary);
@@ -538,13 +542,13 @@ button {
 }
 
 .btn-primary {
-    background: var(--primary-strong);
+    background: var(--primary);          /* 鲜绿主色：白字对比度 5.16:1 */
     color: var(--text-on-brand);
     box-shadow: var(--shadow-sm);
 }
 
 .btn-primary:hover {
-    background: color-mix(in srgb, var(--primary-strong) 88%, #000);
+    background: var(--primary-strong);
     box-shadow: var(--shadow);
 }
 
@@ -1137,7 +1141,7 @@ button {
 }
 
 .intake-table th {
-    background: var(--primary-strong);
+    background: var(--primary);
     color: #fff;
     font-weight: 760;
 }
@@ -1154,7 +1158,7 @@ button {
 .intake-table input {
     box-sizing: border-box;
     min-height: 34px;
-    border: 1px solid rgba(62, 107, 79, 0.16);
+    border: 1px solid rgba(42, 123, 86, 0.16);
     border-radius: var(--radius-sm);
     background: var(--card-bg);
 }
@@ -1618,9 +1622,9 @@ button {
     }
 
     .tab-item.active {
-        background: var(--primary-strong);
-        border-color: var(--primary-strong);
-        box-shadow: 0 5px 14px rgba(47, 84, 60, 0.22);
+        background: var(--primary);
+        border-color: var(--primary);
+        box-shadow: 0 5px 14px color-mix(in srgb, var(--primary) 28%, transparent);
     }
 
     .tab-item.active .tab-label,

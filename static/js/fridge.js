@@ -149,7 +149,7 @@ async function loadFridgeItems() {
                                 ${getFridgeExpiryBadge(item)}
                             </div>
                         </div>
-                        <button type="button" onclick="deleteFridgeItem(${idx})" style="background: var(--danger); color: white; border: none; padding: 6px 12px; border-radius: 8px; cursor: pointer;">${escapeHtml(deleteText)}</button>
+                        <button type="button" onclick="deleteFridgeItem('${escapeHtml(item.id ? String(item.id) : String(idx))}')" style="background: var(--danger); color: white; border: none; padding: 6px 12px; border-radius: 8px; cursor: pointer;">${escapeHtml(deleteText)}</button>
                     </div>
                 `).join('');
             }
@@ -159,9 +159,9 @@ async function loadFridgeItems() {
     }
 }
 
-async function deleteFridgeItem(index) {
+async function deleteFridgeItem(identifier) {
     try {
-        const response = await fetch(`/api/fridge/delete/${index}`, {
+        const response = await fetch(`/api/fridge/delete/${encodeURIComponent(identifier)}`, {
             method: 'DELETE'
         });
 

@@ -1,0 +1,387 @@
+/* ==========================================================================
+   FoodGuardian AI · Apple Geometric Aesthetics, 7-Page Fluid Aura & Easter Eggs
+   Pure CSS Variables + GPU-Composited Transform/Opacity Motion (Zero Deps)
+   ========================================================================== */
+
+/* ========================= 1. 7 大功能页专属氛围色温变量 ========================= */
+:root {
+    --fg-motion-ease:        cubic-bezier(0.22, 1, 0.36, 1);
+    --fg-aura-primary:       rgba(42, 155, 104, 0.16);
+    --fg-aura-secondary:     rgba(242, 165, 72, 0.14);
+    --fg-aura-accent:        #2A7B56;
+    --fg-aura-orb-a-pos:     translate3d(-4%, -6%, 0) scale(1);
+    --fg-aura-orb-b-pos:     translate3d(6%, 2%, 0) scale(1);
+}
+
+body[data-page="home"] {
+    --fg-aura-primary:       rgba(42, 155, 104, 0.16);
+    --fg-aura-secondary:     rgba(242, 165, 72, 0.14);
+    --fg-aura-accent:        #2A7B56;
+    --fg-aura-orb-a-pos:     translate3d(-4%, -6%, 0) scale(1);
+    --fg-aura-orb-b-pos:     translate3d(6%, 2%, 0) scale(1);
+}
+
+body[data-page="recipes"] {
+    --fg-aura-primary:       rgba(235, 138, 62, 0.17);
+    --fg-aura-secondary:     rgba(52, 162, 108, 0.14);
+    --fg-aura-accent:        #C96D24;
+    --fg-aura-orb-a-pos:     translate3d(4%, -4%, 0) scale(1.06);
+    --fg-aura-orb-b-pos:     translate3d(-5%, 6%, 0) scale(0.96);
+}
+
+body[data-page="nutrition"] {
+    --fg-aura-primary:       rgba(46, 168, 128, 0.16);
+    --fg-aura-secondary:     rgba(78, 164, 224, 0.15);
+    --fg-aura-accent:        #1F7D6A;
+    --fg-aura-orb-a-pos:     translate3d(-2%, -8%, 0) scale(1.04);
+    --fg-aura-orb-b-pos:     translate3d(8%, -2%, 0) scale(1.05);
+}
+
+body[data-page="chat"] {
+    --fg-aura-primary:       rgba(48, 152, 184, 0.16);
+    --fg-aura-secondary:     rgba(88, 198, 152, 0.14);
+    --fg-aura-accent:        #247996;
+    --fg-aura-orb-a-pos:     translate3d(6%, -7%, 0) scale(1.05);
+    --fg-aura-orb-b-pos:     translate3d(-4%, 4%, 0) scale(1.02);
+}
+
+body[data-page="voice"] {
+    --fg-aura-primary:       rgba(44, 132, 146, 0.16);
+    --fg-aura-secondary:     rgba(240, 158, 76, 0.15);
+    --fg-aura-accent:        #286E7A;
+    --fg-aura-orb-a-pos:     translate3d(-6%, -3%, 0) scale(1.07);
+    --fg-aura-orb-b-pos:     translate3d(4%, 8%, 0) scale(0.98);
+}
+
+body[data-page="fridge"] {
+    --fg-aura-primary:       rgba(68, 182, 174, 0.17);
+    --fg-aura-secondary:     rgba(116, 184, 232, 0.14);
+    --fg-aura-accent:        #23827C;
+    --fg-aura-orb-a-pos:     translate3d(3%, -9%, 0) scale(1.03);
+    --fg-aura-orb-b-pos:     translate3d(-6%, 2%, 0) scale(1.06);
+}
+
+body[data-page="shopping"] {
+    --fg-aura-primary:       rgba(238, 166, 68, 0.17);
+    --fg-aura-secondary:     rgba(64, 172, 114, 0.14);
+    --fg-aura-accent:        #BA741C;
+    --fg-aura-orb-a-pos:     translate3d(-5%, -5%, 0) scale(1.05);
+    --fg-aura-orb-b-pos:     translate3d(5%, 5%, 0) scale(1.03);
+}
+
+/* 深色模式下降低光晕亮度、提升通透深邃感 */
+[data-theme="dark"] body[data-page] {
+    --fg-aura-primary:       rgba(92, 206, 148, 0.11);
+    --fg-aura-secondary:     rgba(242, 166, 84, 0.09);
+}
+
+[data-theme="dark"] body[data-page="recipes"]   { --fg-aura-primary: rgba(240, 150, 74, 0.12); --fg-aura-secondary: rgba(88, 196, 138, 0.09); }
+[data-theme="dark"] body[data-page="nutrition"] { --fg-aura-primary: rgba(74, 198, 156, 0.12); --fg-aura-secondary: rgba(102, 178, 236, 0.10); }
+[data-theme="dark"] body[data-page="chat"]      { --fg-aura-primary: rgba(78, 174, 210, 0.12); --fg-aura-secondary: rgba(104, 210, 164, 0.09); }
+[data-theme="dark"] body[data-page="voice"]     { --fg-aura-primary: rgba(76, 164, 180, 0.12); --fg-aura-secondary: rgba(242, 168, 86, 0.10); }
+[data-theme="dark"] body[data-page="fridge"]    { --fg-aura-primary: rgba(86, 202, 192, 0.12); --fg-aura-secondary: rgba(124, 188, 236, 0.10); }
+[data-theme="dark"] body[data-page="shopping"]  { --fg-aura-primary: rgba(242, 176, 84, 0.12); --fg-aura-secondary: rgba(88, 196, 138, 0.09); }
+
+/* ========================= 2. 顶部流体色温氛围层 ========================= */
+.fg-ambient-aura {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.fg-aura-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(64px);
+    will-change: transform, background;
+    transition:
+        background 620ms var(--fg-motion-ease),
+        transform 720ms var(--fg-motion-ease),
+        opacity 480ms var(--fg-motion-ease);
+}
+
+.fg-aura-orb--a {
+    top: -120px;
+    left: -80px;
+    width: min(680px, 85vw);
+    height: 360px;
+    background: radial-gradient(circle at 45% 45%, var(--fg-aura-primary) 0%, transparent 72%);
+    transform: var(--fg-aura-orb-a-pos);
+}
+
+.fg-aura-orb--b {
+    top: -60px;
+    right: -100px;
+    width: min(620px, 78vw);
+    height: 340px;
+    background: radial-gradient(circle at 55% 45%, var(--fg-aura-secondary) 0%, transparent 72%);
+    transform: var(--fg-aura-orb-b-pos);
+}
+
+/* 顶栏底部 2px 极细腻页面氛围色丝带 */
+.top-bar::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent 5%, var(--fg-aura-accent) 50%, transparent 95%);
+    opacity: 0.24;
+    pointer-events: none;
+    transition: background 520ms var(--fg-motion-ease), opacity 300ms ease;
+}
+
+/* ========================= 3. Apple 液态几何导航滑动胶囊 ========================= */
+.tab-bar {
+    isolation: isolate;
+}
+
+.fg-tab-indicator {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--fg-aura-accent) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--fg-aura-accent) 20%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    will-change: transform, width, height;
+    transition:
+        transform 320ms var(--fg-motion-ease),
+        width 280ms var(--fg-motion-ease),
+        height 280ms var(--fg-motion-ease),
+        background-color 420ms var(--fg-motion-ease),
+        border-color 420ms var(--fg-motion-ease),
+        opacity 180ms ease;
+}
+
+[data-theme="dark"] .fg-tab-indicator {
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+    border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.tab-bar .tab-item {
+    position: relative;
+    z-index: 1;
+}
+
+.tab-bar.has-fluid-indicator .tab-item.active {
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+/* ========================= 4. 方向感知几何切页与微触感 ========================= */
+.page.active {
+    will-change: transform, opacity;
+}
+
+.stat-value,
+.fg-ring-pct,
+.fg-eq-val {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Apple 级微压回弹手感（克制不浮夸） */
+.btn:active:not(:disabled),
+.action-btn:active,
+.toolbar-chip-btn:active {
+    transform: scale(0.975) !important;
+}
+
+.top-bar .logo {
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* ========================= 5. 彩蛋②：WHO 100% 达标暖金光环涟漪 ========================= */
+@keyframes fgGoalRipple {
+    0%   { box-shadow: 0 0 0 0 rgba(242, 165, 72, 0.45); }
+    70%  { box-shadow: 0 0 0 11px rgba(242, 165, 72, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(242, 165, 72, 0); }
+}
+
+.fg-ring-card.is-goal-achieved {
+    border-color: rgba(242, 165, 72, 0.48);
+    position: relative;
+}
+
+.fg-ring-card.is-goal-achieved .fg-ring-visual {
+    border-radius: 50%;
+    animation: fgGoalRipple 2.4s cubic-bezier(0.22, 1, 0.36, 1) 2;
+}
+
+/* ========================= 6. 彩蛋④：隐藏食物冷知识几何轻卡 ========================= */
+.fg-eco-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.fg-trivia-spark-btn {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--card-bg-muted);
+    color: var(--secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0.72;
+    transition: opacity 180ms ease, transform 180ms var(--fg-motion-ease), background-color 180ms ease;
+}
+
+.fg-trivia-spark-btn:hover {
+    opacity: 1;
+    background: var(--container-orange);
+    transform: rotate(15deg) scale(1.06);
+}
+
+.fg-trivia-popover {
+    position: fixed;
+    right: 22px;
+    bottom: 94px;
+    z-index: 2600;
+    width: min(340px, calc(100vw - 28px));
+    padding: 18px 20px;
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--card-bg) 95%, transparent);
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-lg);
+    color: var(--text-primary);
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+    pointer-events: none;
+    transition: opacity 240ms var(--fg-motion-ease), transform 280ms var(--fg-motion-ease);
+}
+
+.fg-trivia-popover.is-visible {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    pointer-events: auto;
+}
+
+.fg-trivia-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.fg-trivia-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--container-orange);
+    color: var(--on-container-orange);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+}
+
+.fg-trivia-close {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 17px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.fg-trivia-close:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+}
+
+.fg-trivia-body {
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--text-primary);
+    margin: 0 0 14px;
+}
+
+.fg-trivia-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.fg-trivia-index {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.fg-trivia-next {
+    border: 1px solid var(--border-strong);
+    background: var(--primary-soft);
+    color: var(--primary-strong);
+    font-size: 12px;
+    font-weight: 650;
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 180ms ease, transform 140ms ease;
+}
+
+[data-theme="dark"] .fg-trivia-next {
+    color: var(--primary-light);
+}
+
+.fg-trivia-next:hover {
+    background: color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+.fg-trivia-next:active {
+    transform: scale(0.96);
+}
+
+@media (max-width: 720px) {
+    .fg-trivia-popover {
+        left: 50%;
+        right: auto;
+        bottom: 92px;
+        transform: translate3d(-50%, 14px, 0) scale(0.96);
+    }
+    .fg-trivia-popover.is-visible {
+        transform: translate3d(-50%, 0, 0) scale(1);
+    }
+}
+
+/* ========================= 7. 彩蛋① 几何粒子画布 ========================= */
+.fg-easter-canvas {
+    position: fixed;
+    inset: 0;
+    z-index: 4300;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fg-aura-orb,
+    .fg-tab-indicator,
+    .fg-trivia-popover,
+    .fg-ring-card.is-goal-achieved .fg-ring-visual {
+        transition-duration: 0.01ms !important;
+        animation: none !important;
+    }
+}

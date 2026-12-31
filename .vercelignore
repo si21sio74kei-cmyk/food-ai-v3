@@ -1,0 +1,30 @@
+# Local dev & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.vscode/
+.lingma/
+.codebuddy/
+.workbuddy/
+.git/
+.github/
+
+# Secrets & local runtime data
+.env
+.env.local
+.env.*.local
+数据库.env
+database.env
+fgai_accounts.db
+fgai_local_data.json
+
+# Legacy monolith, docs, tests, & cross-session notes
+food_guardian_ai.py
+docs/
+tests/
+test_app.py
+问题清单.md
+README.md

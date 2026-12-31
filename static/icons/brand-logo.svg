@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <defs>
+    <linearGradient id="fgIconBg" x1="8%" y1="6%" x2="92%" y2="94%">
+      <stop offset="0%" stop-color="#176242"/>
+      <stop offset="56%" stop-color="#267F58"/>
+      <stop offset="100%" stop-color="#389F72"/>
+    </linearGradient>
+    <radialGradient id="fgIconGlow" cx="84%" cy="18%" r="48%">
+      <stop offset="0%" stop-color="#FAD194" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#FAD194" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fgIconBowl" x1="12%" y1="35%" x2="88%" y2="85%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.90"/>
+      <stop offset="100%" stop-color="#DDF7EA" stop-opacity="0.98"/>
+    </linearGradient>
+    <linearGradient id="fgIconSpark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF2D1"/>
+      <stop offset="100%" stop-color="#F5B15B"/>
+    </linearGradient>
+  </defs>
+  <!-- 品牌圆角方标底板 -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#fgIconBg)"/>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#fgIconGlow)"/>
+  <!-- 上方守护环弧（与暖金星芒留足精致呼吸间距） -->
+  <path d="M 13.4 26.8 A 19.4 19.4 0 0 1 39.2 14.0" stroke="#FFFFFF" stroke-width="4.0" stroke-linecap="round" opacity="0.97"/>
+  <!-- 下方餐碗托弧（圆润收口零浪费闭环） -->
+  <path d="M 13.8 36.2 A 19.4 19.4 0 0 0 50.2 36.2" stroke="url(#fgIconBowl)" stroke-width="4.5" stroke-linecap="round"/>
+  <!-- 中心舒展双叶嫩芽（圆润叶茎无缝汇入双叶交汇点） -->
+  <path d="M 32 43.2 C 32 39.5, 32 36.8, 32 34.4" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M 31.8 38.2 C 24.4 38.0, 19.4 33.0, 19.0 26.2 C 25.8 25.6, 31.2 30.2, 31.8 38.2 Z" fill="#DFF7EB"/>
+  <path d="M 32.1 36.2 C 32.4 27.2, 38.6 21.8, 46.2 22.6 C 45.8 30.2, 40.2 36.4, 32.1 36.2 Z" fill="#FFFFFF"/>
+  <!-- 右上暖金 AI 微光星芒 -->
+  <path d="M 49.0 10.6 C 49.4 13.6, 50.8 15.0, 53.8 15.4 C 50.8 15.8, 49.4 17.2, 49.0 20.2 C 48.6 17.2, 47.2 15.8, 44.2 15.4 C 47.2 15.0, 48.6 13.6, 49.0 10.6 Z" fill="url(#fgIconSpark)"/>
+</svg>

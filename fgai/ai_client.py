@@ -215,7 +215,7 @@ def _call_zhipu_api_stream(url, api_key, prompt):
         except requests.exceptions.HTTPError as e:
             status_code = e.response.status_code if hasattr(e, 'response') else 'Unknown'
             if status_code in (401, 403):
-                last_error = "AI API Key 无效或权限不足，请检查 rt('ZHIPU_API_KEY', ZHIPU_API_KEY)_TEXT"
+                last_error = "AI API Key 无效或权限不足，请联系管理员检查配置"
             elif status_code == 429:
                 last_error = "AI 调用额度不足或请求过于频繁，请稍后再试"
             else:
@@ -243,7 +243,7 @@ def call_ai_api_stream(prompt):
     else:
         # 返回一个单次生成器
         def error_gen():
-            yield "\n[错误: 未配置 rt('ZHIPU_API_KEY', ZHIPU_API_KEY)_TEXT]"
+            yield "\n[错误: AI 服务未配置密钥，请联系管理员]"
         return error_gen()
 
 

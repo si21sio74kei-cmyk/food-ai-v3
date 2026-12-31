@@ -66,7 +66,27 @@
     "delete_confirm_button": "Delete Account",
     "delete_password_required": "Enter your password to confirm deletion",
     "delete_success": "Account deleted — all data permanently removed",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "stage_welcome_title": "Welcome Back",
+    "stage_welcome_subtitle": "Pick up right where you left off.",
+    "stage_signup_line1": "Create",
+    "stage_signup_line2": "Something",
+    "stage_signup_line3": "New",
+    "stage_back": "Back",
+    "stage_log_in": "Log in",
+    "stage_create_account": "Create account",
+    "stage_confirm_password_placeholder": "Confirm password",
+    "error_password_mismatch": "Passwords do not match",
+    "stage_or_continue": "or continue with",
+    "stage_new_here": "New here?",
+    "stage_sign_up": "Sign up",
+    "stage_have_account": "Already have an account?",
+    "quick_guest": "Guest",
+    "quick_recover": "Recover",
+    "quick_language": "EN / 中",
+    "quick_theme": "Theme",
+    "stage_replay_title": "Replay splash animation (or double-click header)",
+    "stage_replay_button": "Replay Splash Animation"
   },
   "home": {
     "welcome_title": "Don't Waste a Single Bite",
@@ -491,7 +511,7 @@
     "subtitle": "What dishes do you want to eat? AI helps you generate shopping list",
     "people_label": "Number of People",
     "generate_list": "Generate Shopping List",
-    "dishes_placeholder": "What dish do you want to have? I want to have these dishes. Please enter the dish name, e.g., Scrambled eggs with tomatoes, Red-Braised pork.",
+    "dishes_placeholder": "e.g., Tomato eggs, Braised pork",
     "generating": "Generating...",
     "shopping_items": "Shopping Items",
     "estimated_cost": "Estimated Cost",
@@ -532,5 +552,11 @@
     "rings_title": "Daily Intake Target Progress",
     "trend_title": "7-Day Intake Trend (g)",
     "empty_7days": "No records in the past 7 days yet. Log a meal to see your trend."
+  },
+  "easter": {
+    "guardian_unlocked": "🌿 Secret Unlocked: Zero-Waste Earth Guardian!",
+    "trivia_badge": "Eco Food Trivia",
+    "trivia_next": "Next Fact",
+    "trivia_trigger_title": "Discover a food eco trivia (or double-click card)"
   }
 }

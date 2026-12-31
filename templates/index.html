@@ -4,15 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="app.title">FoodGuardian AI - 智能食谱助手</title>
-    <meta name="theme-color" content="#3E6B4F">
+    <meta name="theme-color" content="#2A7B56">
     <meta name="description" content="FoodGuardian AI - 智能食谱生成、WHO 膳食营养评估与家庭环保量化助手">
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
-    <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
+    <link rel="icon" type="image/svg+xml" href="/static/icons/brand-logo.svg">
+    <link rel="alternate icon" type="image/png" href="/static/icons/icon-192.png">
     <!-- 字体统一使用系统字体栈（SF Pro / 苹方 / 微软雅黑）：零加载成本、离线可用、
          跨平台一致，且不依赖外部 CDN（与 CSP 的 self-only 策略保持一致）。 -->
     <link rel="stylesheet" href="/static/css/main.css">
     <link rel="stylesheet" href="/static/css/enhancements.css">
+    <link rel="stylesheet" href="/static/css/auth-stage.css">
+    <link rel="stylesheet" href="/static/css/motion-apple.css">
     <script src="/static/js/security.js"></script>
     <script src="/static/js/theme.js"></script>
     <script src="/static/js/i18n.js"></script>
@@ -21,37 +24,23 @@
     <script src="/static/js/pwa.js"></script>
     <script src="/static/js/fridge.js"></script>
     <script src="/static/js/voice.js"></script>
+    <script src="/static/js/auth-stage.js"></script>
     <script src="/static/js/auth.js"></script>
+    <script src="/static/js/motion-apple.js"></script>
 </head>
-<body class="senior-friendly">
-    <!-- ⏳ 启动加载遮罩：数据就绪前保持画面干净，避免闪现空白/旧内容 -->
-    <div id="app-loading" style="position: fixed; inset: 0; background: var(--bg); z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.45s ease;">
-        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; font-size: 21px; font-weight: 700; color: var(--primary-strong); letter-spacing: -0.01em;">🌿 FoodGuardian AI</div>
-        <div style="width: 128px; height: 2px; background: rgba(62,107,79,0.12); margin-top: 20px; border-radius: 1px; overflow: hidden;">
-            <div style="width: 42%; height: 100%; background: #3E6B4F; border-radius: 1px; animation: appLoadingSlide 1.1s ease-in-out infinite;"></div>
-        </div>
+<body class="senior-friendly" data-page="home">
+    <!-- 7 页专属流体氛围色温光晕层（Apple 极简流光，随切换页面平滑流动） -->
+    <div id="fg-ambient-aura" class="fg-ambient-aura" aria-hidden="true">
+        <div class="fg-aura-orb fg-aura-orb--a"></div>
+        <div class="fg-aura-orb fg-aura-orb--b"></div>
     </div>
-    <script>
-    // 🛡️ 启动遮罩绝对兜底：不依赖 app.js 的任何初始化逻辑。
-    // 即使旧缓存导致 app.js/i18n 报错、某个 await 卡住，也保证遮罩最终消失，
-    // 用户不会被永久困在加载页。正常流程 app.js 会更早移除遮罩，此处自动无副作用。
-    (function () {
-        function forceHide() {
-            var el = document.getElementById('app-loading');
-            if (!el) return;
-            el.style.opacity = '0';
-            setTimeout(function () {
-                if (el.parentNode) el.parentNode.removeChild(el);
-            }, 480);
-        }
-        window.addEventListener('load', function () { setTimeout(forceHide, 2000); });
-        setTimeout(forceHide, 6000);
-    })();
-    </script>
 
     <!-- 顶部导航栏 -->
     <header class="top-bar" role="banner">
-        <div class="logo">FoodGuardian</div>
+        <div class="logo">
+            <img src="/static/icons/brand-logo.svg" alt="" class="logo-brand-icon" width="28" height="28">
+            <span>FoodGuardian</span>
+        </div>
         <div class="top-actions" role="toolbar" aria-label="快捷操作">
             <button type="button" class="action-btn" id="pwa-install-btn" onclick="triggerPWAInstall()" data-i18n-title="common.install_app" title="安装应用" aria-label="安装应用" hidden>⬇</button>
             <button type="button" class="action-btn" id="theme-switcher" onclick="toggleTheme()" title="切换深色模式" aria-label="切换深色模式" aria-pressed="false">
@@ -80,7 +69,7 @@
             </div>
 
             <div class="tags-container">
-                <span class="tag" data-i18n="home.tag_realtime">实时环保 impact</span>
+                <span class="tag" data-i18n="home.tag_realtime">实时环保量化</span>
                 <span class="tag" data-i18n="home.tag_eco_priority">环保优先</span>
                 <span class="tag" data-i18n="home.tag_family_classroom">适合家庭与课堂演示</span>
                 <span class="tag" data-i18n="home.tag_local_storage">本地数据存储</span>
@@ -161,9 +150,16 @@
             <div class="home-section-label" data-i18n="home.status_section_title">环保成果与明日建议</div>
 
             <!-- 累计环保贡献 -->
-            <div class="card">
-                <div class="card-title" data-i18n="home.eco_contribution_title">你的累计环保贡献</div>
-                <div class="card-subtitle" data-i18n="home.eco_contribution_subtitle">仅在本机统计 · 可随时清零</div>
+            <div class="card" id="home-eco-card">
+                <div class="fg-eco-card-header">
+                    <div>
+                        <div class="card-title" data-i18n="home.eco_contribution_title">你的累计环保贡献</div>
+                        <div class="card-subtitle" data-i18n="home.eco_contribution_subtitle">仅在本机统计 · 可随时清零</div>
+                    </div>
+                    <button type="button" id="fg-trivia-spark-btn" class="fg-trivia-spark-btn" onclick="openFoodTrivia()" data-i18n-title="easter.trivia_trigger_title" title="发现一条环保小冷知识（双击卡片也可触发）" aria-label="环保冷知识">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C12.7 7.6 14.4 9.3 20 10C14.4 10.7 12.7 12.4 12 18C11.3 12.4 9.6 10.7 4 10C9.6 9.3 11.3 7.6 12 2Z"/></svg>
+                    </button>
+                </div>
                 
                 <div class="stats-grid">
                     <div class="stat-card">
@@ -543,7 +539,12 @@
 
                     <div class="input-group">
                         <label class="input-label" for="fridge-expiry" data-i18n="fridge.expiry_label">保质期 (可选)</label>
-                        <input type="date" id="fridge-expiry" class="input-field">
+                        <div class="fg-date-wrap">
+                            <input type="date" id="fridge-expiry" class="input-field">
+                            <button type="button" class="fg-date-icon-btn" aria-label="选择保质期日期" onclick="const el=document.getElementById('fridge-expiry'); if(el){ if(el.showPicker){ el.showPicker(); } else { el.focus(); } }">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -567,7 +568,7 @@
                 <div class="shopping-form-grid">
                     <div class="input-group">
                         <label class="input-label" for="shopping-dishes" data-i18n="shopping.dishes_label">我想吃这些菜...</label>
-                        <input type="text" id="shopping-dishes" class="input-field" data-i18n-placeholder="shopping.dishes_placeholder" placeholder="例如：红烧肉、麻婆豆腐、西红柿蛋汤">
+                        <input type="text" id="shopping-dishes" class="input-field" data-i18n-placeholder="shopping.dishes_placeholder" placeholder="如：番茄炒蛋、红烧肉、青菜汤">
                     </div>
 
                     <div class="input-group">
@@ -729,77 +730,342 @@
     <!-- Toast提示 -->
     <div id="toast" class="toast"></div>
 
-    <!-- 👤 账号登录/注册模态框 -->
-    <div id="auth-modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 3000; justify-content: center; align-items: center;" onclick="if(event.target === this) tryCloseAuthModal()">
-        <div style="background: var(--card-bg); color: var(--text-primary); border-radius: 24px; padding: 30px; max-width: 380px; width: 90%; box-shadow: var(--shadow-lg); border: 1px solid var(--border);">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                <h2 style="margin: 0; font-size: 20px;" id="auth-modal-title" data-i18n="auth.title">账号</h2>
-                <button id="auth-close-btn" onclick="tryCloseAuthModal()" style="background: none; border: none; font-size: 24px; cursor: pointer;">×</button>
+    <!-- 彩蛋④：隐藏环保食物冷知识几何轻卡 -->
+    <aside id="fg-trivia-popover" class="fg-trivia-popover" role="status" aria-live="polite" aria-hidden="true">
+        <div class="fg-trivia-head">
+            <span class="fg-trivia-badge">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C12.7 7.6 14.4 9.3 20 10C14.4 10.7 12.7 12.4 12 18C11.3 12.4 9.6 10.7 4 10C9.6 9.3 11.3 7.6 12 2Z"/></svg>
+                <span data-i18n="easter.trivia_badge">环保冷知识</span>
+            </span>
+            <button type="button" class="fg-trivia-close" onclick="closeFoodTrivia()" aria-label="关闭冷知识">×</button>
+        </div>
+        <p id="fg-trivia-body" class="fg-trivia-body"></p>
+        <div class="fg-trivia-foot">
+            <span id="fg-trivia-index" class="fg-trivia-index">1 / 12</span>
+            <button type="button" class="fg-trivia-next" onclick="nextFoodTrivia()" data-i18n="easter.trivia_next">换一条</button>
+        </div>
+    </aside>
+
+    <!-- ✨ 三态一体化启动/登录/注册动效舞台 (splash → login ↔ signup) -->
+    <div id="auth-modal" class="fg-auth-overlay is-open" role="dialog" aria-modal="true" aria-label="FoodGuardian AI 账户入口" onclick="if(event.target === this) tryCloseAuthModal()">
+        <div id="fg-auth-stage" class="fg-stage" data-state="splash">
+            <!-- 多层流体波纹背景（双击重播 splash → login 动效） -->
+            <div id="fg-stage-bg" class="fg-stage-bg">
+                <!-- login 态波纹：深邃森绿 + 薄荷青高光弧 + 右下暖琥珀光晕 -->
+                <div class="fg-wave-layer fg-wave-layer--login" aria-hidden="true">
+                    <svg viewBox="0 0 430 844" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="fgLoginBase" x1="0%" y1="0%" x2="100%" y2="75%">
+                                <stop offset="0%" stop-color="#0B3323"/>
+                                <stop offset="52%" stop-color="#15543B"/>
+                                <stop offset="100%" stop-color="#227653"/>
+                            </linearGradient>
+                            <linearGradient id="fgLoginRibbon1" x1="0%" y1="15%" x2="100%" y2="85%">
+                                <stop offset="0%" stop-color="#25865D" stop-opacity="0.72"/>
+                                <stop offset="58%" stop-color="#52B98B" stop-opacity="0.88"/>
+                                <stop offset="100%" stop-color="#8CE0B8" stop-opacity="0.92"/>
+                            </linearGradient>
+                            <linearGradient id="fgLoginRibbon2" x1="15%" y1="0%" x2="95%" y2="100%">
+                                <stop offset="0%" stop-color="#1A6848" stop-opacity="0.45"/>
+                                <stop offset="65%" stop-color="#62C79B" stop-opacity="0.62"/>
+                                <stop offset="100%" stop-color="#DDF7EA" stop-opacity="0.38"/>
+                            </linearGradient>
+                            <radialGradient id="fgLoginAmberGlow" cx="84%" cy="41%" r="44%">
+                                <stop offset="0%" stop-color="#F5BC7A" stop-opacity="0.92"/>
+                                <stop offset="45%" stop-color="#E89246" stop-opacity="0.62"/>
+                                <stop offset="100%" stop-color="#E89246" stop-opacity="0"/>
+                            </radialGradient>
+                            <radialGradient id="fgLoginMintGlow" cx="72%" cy="14%" r="46%">
+                                <stop offset="0%" stop-color="#8AE0B8" stop-opacity="0.58"/>
+                                <stop offset="55%" stop-color="#3BA677" stop-opacity="0.24"/>
+                                <stop offset="100%" stop-color="#15543B" stop-opacity="0"/>
+                            </radialGradient>
+                        </defs>
+                        <rect width="430" height="844" fill="url(#fgLoginBase)"/>
+                        <circle cx="315" cy="110" r="230" fill="url(#fgLoginMintGlow)"/>
+                        <path d="M-40 245 C 85 170, 215 110, 345 10 C 405 -32, 470 -10, 470 70 L 470 430 L -40 430 Z" fill="url(#fgLoginRibbon1)" opacity="0.62"/>
+                        <path d="M-50 320 C 90 250, 200 175, 365 88 C 425 56, 468 85, 468 180 L 468 460 L -50 460 Z" fill="url(#fgLoginRibbon2)" opacity="0.72"/>
+                        <path d="M-20 385 C 125 322, 248 258, 455 190 L 455 480 L -20 480 Z" fill="#175A3F" opacity="0.34"/>
+                        <ellipse cx="365" cy="342" rx="205" ry="155" fill="url(#fgLoginAmberGlow)"/>
+                    </svg>
+                </div>
+
+                <!-- signup 态波纹：明亮通透青翠 + 冰薄荷高光弧 + 暖金杏橙光影 -->
+                <div class="fg-wave-layer fg-wave-layer--signup" aria-hidden="true">
+                    <svg viewBox="0 0 430 844" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="fgSignupBase" x1="0%" y1="0%" x2="100%" y2="65%">
+                                <stop offset="0%" stop-color="#2FA370"/>
+                                <stop offset="48%" stop-color="#48BE89"/>
+                                <stop offset="100%" stop-color="#7EE0B5"/>
+                            </linearGradient>
+                            <linearGradient id="fgSignupPocket" x1="0%" y1="20%" x2="90%" y2="95%">
+                                <stop offset="0%" stop-color="#228258" stop-opacity="0.82"/>
+                                <stop offset="62%" stop-color="#3AA976" stop-opacity="0.65"/>
+                                <stop offset="100%" stop-color="#6DD2A5" stop-opacity="0.25"/>
+                            </linearGradient>
+                            <linearGradient id="fgSignupIceArc" x1="10%" y1="0%" x2="95%" y2="85%">
+                                <stop offset="0%" stop-color="#98EBC5" stop-opacity="0.88"/>
+                                <stop offset="55%" stop-color="#CCF7E3" stop-opacity="0.82"/>
+                                <stop offset="100%" stop-color="#EEFDF6" stop-opacity="0.66"/>
+                            </linearGradient>
+                            <radialGradient id="fgSignupPeachTop" cx="88%" cy="10%" r="44%">
+                                <stop offset="0%" stop-color="#FAD39B" stop-opacity="0.88"/>
+                                <stop offset="52%" stop-color="#F5B261" stop-opacity="0.46"/>
+                                <stop offset="100%" stop-color="#F5B261" stop-opacity="0"/>
+                            </radialGradient>
+                            <radialGradient id="fgSignupPeachBot" cx="82%" cy="32%" r="40%">
+                                <stop offset="0%" stop-color="#FBD6A2" stop-opacity="0.85"/>
+                                <stop offset="55%" stop-color="#F2AA58" stop-opacity="0.45"/>
+                                <stop offset="100%" stop-color="#F2AA58" stop-opacity="0"/>
+                            </radialGradient>
+                        </defs>
+                        <rect width="430" height="844" fill="url(#fgSignupBase)"/>
+                        <circle cx="385" cy="75" r="210" fill="url(#fgSignupPeachTop)"/>
+                        <path d="M-30 140 C 80 120, 175 72, 315 -10 L 460 -10 L 460 360 L -30 360 Z" fill="url(#fgSignupIceArc)" opacity="0.72"/>
+                        <path d="M-40 96 C 110 105, 195 162, 295 270 L -40 340 Z" fill="url(#fgSignupPocket)"/>
+                        <path d="M95 290 C 205 188, 305 128, 465 78 L 465 360 L 95 360 Z" fill="url(#fgSignupIceArc)" opacity="0.54"/>
+                        <ellipse cx="355" cy="272" rx="195" ry="130" fill="url(#fgSignupPeachBot)"/>
+                    </svg>
+                </div>
             </div>
 
-            <!-- 已登录视图 -->
-            <div id="auth-logged-view" style="display: none; text-align: center;">
-                <div style="font-size: 48px; margin: 10px 0;">😊</div>
-                <div style="font-size: 18px; font-weight: 600; margin-bottom: 8px;" id="auth-logged-username"></div>
-                <div style="color: var(--text-secondary); font-size: 14px; margin-bottom: 20px; line-height: 1.5;" data-i18n="auth.cloud_sync_hint">您的数据已云端同步，换设备登录也能看到</div>
-                <button class="btn btn-primary" style="width: 100%; height: 45px;" onclick="handleLogout()" data-i18n="auth.logout_button">退出登录</button>
-                <button type="button" id="auth-delete-btn" onclick="openDeleteAccountView()" style="width: 100%; border: 0; background: transparent; color: var(--danger); padding: 12px 8px 2px; cursor: pointer; font-size: 14px;" data-i18n="auth.delete_account_button">注销账号</button>
+            <!-- 共享元素品牌 Logo：原创「守护叶盾 + 餐碗弧环 + 暖金微光点」多部件拼合动效 -->
+            <div id="fg-brand-lockup" class="fg-brand-lockup" aria-hidden="true">
+                <svg id="fg-brand-mark" class="fg-brand-mark" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <!-- ① 上方守护环弧 -->
+                    <path id="fg-logo-piece-a" class="fg-brand-piece-a"
+                          d="M 13.4 26.8 A 19.4 19.4 0 0 1 39.2 14.0"
+                          stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" opacity="0.98"/>
+                    <!-- ② 下方餐碗托弧（零浪费闭环） -->
+                    <path id="fg-logo-piece-b" class="fg-brand-piece-b"
+                          d="M 13.8 36.2 A 19.4 19.4 0 0 0 50.2 36.2"
+                          stroke="rgba(235, 252, 244, 0.92)" stroke-width="4.6" stroke-linecap="round"/>
+                    <!-- ③ 中心舒展双叶嫩芽 -->
+                    <g id="fg-logo-sprout" class="fg-brand-sprout">
+                        <path d="M 32 43.2 C 32 39.5, 32 36.8, 32 34.4" stroke="#FFFFFF" stroke-width="2.9" stroke-linecap="round"/>
+                        <path d="M 31.8 38.2 C 24.4 38.0, 19.4 33.0, 19.0 26.2 C 25.8 25.6, 31.2 30.2, 31.8 38.2 Z" fill="rgba(223, 247, 235, 0.95)"/>
+                        <path d="M 32.1 36.2 C 32.4 27.2, 38.6 21.8, 46.2 22.6 C 45.8 30.2, 40.2 36.4, 32.1 36.2 Z" fill="#FFFFFF"/>
+                    </g>
+                    <!-- ④ 右上暖金 AI 微光星芒 -->
+                    <path id="fg-logo-spark" class="fg-brand-spark"
+                          d="M 49.0 10.6 C 49.4 13.6, 50.8 15.0, 53.8 15.4 C 50.8 15.8, 49.4 17.2, 49.0 20.2 C 48.6 17.2, 47.2 15.8, 44.2 15.4 C 47.2 15.0, 48.6 13.6, 49.0 10.6 Z"
+                          fill="#FAD394"/>
+                </svg>
+                <span id="fg-brand-wordmark" class="fg-brand-wordmark">FoodGuardian</span>
             </div>
 
-            <!-- 注销账号确认视图 -->
-            <div id="auth-delete-view" style="display: none;">
-                <div style="text-align: center; font-size: 32px; margin-bottom: 8px;">⚠️</div>
-                <div style="font-size: 16px; font-weight: 600; text-align: center; margin-bottom: 6px;" data-i18n="auth.delete_confirm_title">确认注销账号？</div>
-                <div style="color: var(--danger); font-size: 13px; text-align: center; margin-bottom: 16px; line-height: 1.6;" data-i18n="auth.delete_confirm_desc">此操作不可撤销，将永久删除你的账号及全部数据（摄入记录、冰箱、采购偏好等）</div>
-                <div style="margin-bottom: 8px;">
-                    <input type="password" id="auth-delete-password" class="input-field" style="width: 100%; box-sizing: border-box; padding: 14px 18px;" data-i18n-placeholder="auth.delete_password_placeholder" placeholder="输入密码以确认" autocomplete="current-password">
+            <!-- 头部排版与导航槽（双击空白区可重播动效） -->
+            <div id="fg-stage-header" class="fg-stage-header">
+                <div class="fg-stage-topbar">
+                    <div class="fg-brand-slot">
+                        <button type="button" id="fg-back-btn" class="fg-back-btn" onclick="switchAuthTab('login')">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+                            <span data-i18n="auth.stage_back">返回</span>
+                        </button>
+                    </div>
+                    <div class="fg-header-controls">
+                        <button type="button" id="fg-replay-splash-btn" class="fg-replay-btn" onclick="window.AuthStage && window.AuthStage.replaySplash()" data-i18n-title="auth.stage_replay_title" title="重播启动动效（双击波纹区也可触发）" aria-label="重播启动动效">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                        </button>
+                        <button type="button" id="auth-close-btn" class="fg-close-btn" onclick="tryCloseAuthModal()" aria-label="关闭">×</button>
+                    </div>
                 </div>
-                <div id="auth-delete-error" style="color: var(--danger); font-size: 13px; min-height: 20px; margin-bottom: 8px;"></div>
-                <button class="btn" id="auth-delete-confirm-btn" onclick="submitDeleteAccount()" style="width: 100%; height: 45px; font-size: 16px; background: var(--danger); color: #fff; border: none; border-radius: 10px; cursor: pointer; font-weight: 600;" data-i18n="auth.delete_confirm_button">确认注销</button>
-                <button type="button" onclick="closeDeleteAccountView()" style="width: 100%; border: 0; background: transparent; color: var(--text-secondary); padding: 12px 8px 2px; cursor: pointer; font-size: 14px;" data-i18n="auth.cancel">取消</button>
+
+                <!-- 柔边遮罩标题舞台 -->
+                <div class="fg-headline-stage">
+                    <div id="fg-headline-login" class="fg-headline-group fg-headline-group--login">
+                        <span id="fg-login-title" class="fg-title-line" data-i18n="auth.stage_welcome_title">欢迎回来</span>
+                        <div id="fg-login-subtitle" class="fg-subtitle" data-i18n="auth.stage_welcome_subtitle">从上次绿色餐桌继续你的健康之旅。</div>
+                    </div>
+                    <div id="fg-headline-signup" class="fg-headline-group fg-headline-group--signup">
+                        <span id="fg-signup-line-1" class="fg-title-line" data-i18n="auth.stage_signup_line1">开启</span>
+                        <span id="fg-signup-line-2" class="fg-title-line" data-i18n="auth.stage_signup_line2">绿色</span>
+                        <span id="fg-signup-line-3" class="fg-title-line" data-i18n="auth.stage_signup_line3">新食光</span>
+                    </div>
+                </div>
             </div>
 
-            <!-- 登录/注册表单视图 -->
-            <div id="auth-form-view">
-                <div style="display: flex; gap: 10px; margin-bottom: 20px; background: var(--primary-soft); border-radius: 12px; padding: 4px;">
-                    <button id="auth-tab-login" onclick="switchAuthTab('login')" style="flex: 1; border: none; padding: 10px; border-radius: 10px; cursor: pointer; font-size: 15px; font-weight: 600; background: var(--card-bg); color: var(--text-primary); box-shadow: var(--shadow-sm);" data-i18n="auth.tab_login">登录</button>
-                    <button id="auth-tab-register" onclick="switchAuthTab('register')" style="flex: 1; border: none; padding: 10px; border-radius: 10px; cursor: pointer; font-size: 15px; font-weight: 600; background: transparent; color: var(--text-secondary);" data-i18n="auth.tab_register">注册</button>
+            <!-- 白色底部大圆角卡片（login 61% ↔ signup 71% 原地延展复用） -->
+            <div id="fg-stage-card" class="fg-stage-card">
+                <!-- ① 登录/注册共用表单视图（核心输入框零销毁复用） -->
+                <div id="auth-form-view" class="fg-card-panel">
+                    <div class="fg-form-fields fg-stagger-item">
+                        <!-- 用户名（login / signup 复用同一 DOM 实例） -->
+                        <div class="fg-field-row">
+                            <span class="fg-field-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-4.33 0-8 2.17-8 4.85V20a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.15C20 16.17 16.33 14 12 14Z"/></svg>
+                            </span>
+                            <input type="text" id="auth-username" class="fg-line-input" data-i18n-placeholder="auth.username_placeholder" placeholder="用户名" autocomplete="username">
+                        </div>
+
+                        <!-- 密码（login / signup 复用同一 DOM 实例） -->
+                        <div class="fg-field-row">
+                            <span class="fg-field-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 10h-1V7a4 4 0 0 0-8 0v3H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-3a2 2 0 0 1 4 0v3h-4V7Zm3 10.72V19a1 1 0 0 1-2 0v-1.28a1.75 1.75 0 1 1 2 0Z"/></svg>
+                            </span>
+                            <input type="password" id="auth-password" class="fg-line-input" data-i18n-placeholder="auth.password_placeholder" placeholder="密码（至少 6 位）" autocomplete="current-password">
+                            <button type="button" class="fg-eye-btn" onclick="togglePasswordVisibility('auth-password', this)" data-i18n-title="auth.show_password" title="显示" aria-label="显示密码">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                            </button>
+                        </div>
+
+                        <!-- 注册态平滑撑开的「确认密码」（高度插值 0fr ↔ 1fr） -->
+                        <div id="fg-confirm-slot" class="fg-collapse-slot fg-confirm-slot">
+                            <div class="fg-collapse-inner">
+                                <div class="fg-field-row">
+                                    <span class="fg-field-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 10h-1V7a4 4 0 0 0-8 0v3H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-3a2 2 0 0 1 4 0v3h-4V7Zm3 10.72V19a1 1 0 0 1-2 0v-1.28a1.75 1.75 0 1 1 2 0Z"/></svg>
+                                    </span>
+                                    <input type="password" id="auth-confirm-password" class="fg-line-input" data-i18n-placeholder="auth.stage_confirm_password_placeholder" placeholder="确认密码" autocomplete="new-password">
+                                    <button type="button" class="fg-eye-btn" onclick="togglePasswordVisibility('auth-confirm-password', this)" data-i18n-title="auth.show_password" title="显示" aria-label="显示确认密码">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 登录态展开、注册态平滑折叠的「忘记密码?」 -->
+                        <div id="fg-forgot-slot" class="fg-collapse-slot fg-forgot-slot">
+                            <div class="fg-collapse-inner">
+                                <div class="fg-forgot-row">
+                                    <button type="button" id="auth-forgot-btn" class="fg-forgot-btn" onclick="openRecoveryView()" data-i18n="auth.forgot_password">忘记密码？</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="auth-error" class="fg-auth-error" role="alert" aria-live="polite"></div>
+
+                    <!-- 主按钮（单实例复用，色值渐变 + 中空交叉切换文案） -->
+                    <button type="button" id="auth-submit-btn" class="fg-primary-btn fg-stagger-item" onclick="submitAuth()">
+                        <span id="auth-submit-label" class="fg-btn-label" data-i18n="auth.stage_log_in">登录</span>
+                    </button>
+
+                    <!-- 底部快捷入口区（无两侧分割线、4 个无框纯平面实用图标） -->
+                    <div class="fg-continue-block fg-stagger-item">
+                        <div class="fg-continue-label" data-i18n="auth.stage_or_continue">或通过以下快捷方式</div>
+                        <div class="fg-quick-icons" role="group" aria-label="快捷入口">
+                            <button type="button" id="auth-guest-btn" class="fg-quick-icon-btn" onclick="enterGuestMode()" data-i18n-title="auth.guest_mode_button" title="游客模式 · 先逛逛">
+                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <path d="M19.5 4.5C13.5 4.5 8 7.5 6 13.5C5.2 15.9 5.5 18.2 6.5 19.5C7.8 20.5 10.1 20.8 12.5 20C18.5 18 21.5 12.5 21.5 6.5C21.5 5.2 20.8 4.5 19.5 4.5Z" fill="#2A7B56"/>
+                                    <path d="M6.5 19.5C9.5 15.5 13 12 17.5 9" stroke="#DFF5E9" stroke-width="1.8" stroke-linecap="round"/>
+                                </svg>
+                                <span class="fg-quick-icon-caption" data-i18n="auth.quick_guest">游客体验</span>
+                            </button>
+
+                            <button type="button" id="fg-quick-recover-btn" class="fg-quick-icon-btn" onclick="openRecoveryView()" data-i18n-title="auth.forgot_password" title="恢复码找回">
+                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <circle cx="8.5" cy="12" r="4.5" fill="#E8914A"/>
+                                    <circle cx="8.5" cy="12" r="1.7" fill="#FFFFFF"/>
+                                    <path d="M13 12h8v2.4h-2.4v2h-2.4v-2H13V12Z" fill="#C97028"/>
+                                </svg>
+                                <span class="fg-quick-icon-caption" data-i18n="auth.quick_recover">恢复码</span>
+                            </button>
+
+                            <button type="button" id="fg-quick-lang-btn" class="fg-quick-icon-btn" onclick="toggleLanguage()" title="中英切换">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="#2B7A9E" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="9"/>
+                                    <path d="M3.6 9h16.8M3.6 15h16.8"/>
+                                    <path d="M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/>
+                                </svg>
+                                <span class="fg-quick-icon-caption" data-i18n="auth.quick_language">中 / EN</span>
+                            </button>
+
+                            <button type="button" id="fg-quick-theme-btn" class="fg-quick-icon-btn" onclick="toggleTheme()" title="深浅主题">
+                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.6 6.6 0 0 0 10.5 10.5Z" fill="#3E4458"/>
+                                    <circle cx="17.5" cy="6.5" r="2.2" fill="#F29A3D"/>
+                                </svg>
+                                <span class="fg-quick-icon-caption" data-i18n="auth.quick_theme">深浅主题</span>
+                            </button>
+                        </div>
+
+                        <!-- 底部切换提示（login ↔ signup 中空交叉切换） -->
+                        <div id="fg-footer-switch" class="fg-footer-switch">
+                            <span id="fg-switch-prompt-text" class="fg-footer-switch-text" data-i18n="auth.stage_new_here">新朋友？</span>
+                            <button type="button" id="fg-switch-prompt-link" class="fg-footer-switch-link" onclick="window.AuthStage && window.AuthStage.toggleMode()" data-i18n="auth.stage_sign_up">立即注册</button>
+                        </div>
+                    </div>
                 </div>
 
-                <div style="margin-bottom: 14px;">
-                    <input type="text" id="auth-username" class="input-field" style="width: 100%; box-sizing: border-box; padding: 14px 18px;" data-i18n-placeholder="auth.username_placeholder" placeholder="用户名" autocomplete="username">
+                <!-- ② 已登录账号管理视图 -->
+                <div id="auth-logged-view" class="fg-card-panel" style="display: none; text-align: center; justify-content: center;">
+                    <div id="auth-logged-avatar" class="fg-logged-avatar">F</div>
+                    <div style="font-size: 19px; font-weight: 700; margin-bottom: 6px; color: var(--fg-input-text);" id="auth-logged-username"></div>
+                    <div class="fg-subview-desc" data-i18n="auth.cloud_sync_hint">您的数据已云端同步，换设备登录也能看到</div>
+                    <button type="button" class="fg-primary-btn" onclick="handleLogout()" data-i18n="auth.logout_button">退出登录</button>
+                    <button type="button" class="fg-secondary-btn" onclick="window.AuthStage && window.AuthStage.replaySplash()" data-i18n="auth.stage_replay_button">重播启动动效</button>
+                    <button type="button" id="auth-delete-btn" class="fg-danger-link" onclick="openDeleteAccountView()" data-i18n="auth.delete_account_button">注销账号</button>
                 </div>
-                <div style="margin-bottom: 8px; position: relative;">
-                    <input type="password" id="auth-password" class="input-field" style="width: 100%; box-sizing: border-box; padding: 14px 72px 14px 18px;" data-i18n-placeholder="auth.password_placeholder" placeholder="密码（至少 6 位）" autocomplete="current-password">
-                    <button type="button" onclick="togglePasswordVisibility('auth-password', this)" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; padding: 8px;" data-i18n="auth.show_password">显示</button>
+
+                <!-- ③ 注销账号确认视图 -->
+                <div id="auth-delete-view" class="fg-card-panel" style="display: none;">
+                    <h3 class="fg-subview-title" data-i18n="auth.delete_confirm_title">确认注销账号？</h3>
+                    <p class="fg-subview-desc" style="color: #D94B3D;" data-i18n="auth.delete_confirm_desc">此操作不可撤销，将永久删除你的账号及全部数据（摄入记录、冰箱、采购偏好等）</p>
+                    <div class="fg-field-row" style="margin-bottom: 10px;">
+                        <span class="fg-field-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 10h-1V7a4 4 0 0 0-8 0v3H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-3a2 2 0 0 1 4 0v3h-4V7Zm3 10.72V19a1 1 0 0 1-2 0v-1.28a1.75 1.75 0 1 1 2 0Z"/></svg>
+                        </span>
+                        <input type="password" id="auth-delete-password" class="fg-line-input" data-i18n-placeholder="auth.delete_password_placeholder" placeholder="输入密码以确认" autocomplete="current-password">
+                    </div>
+                    <div id="auth-delete-error" class="fg-auth-error"></div>
+                    <button type="button" id="auth-delete-confirm-btn" class="fg-danger-btn" onclick="submitDeleteAccount()" data-i18n="auth.delete_confirm_button">确认注销</button>
+                    <button type="button" class="fg-secondary-btn" onclick="closeDeleteAccountView()" data-i18n="auth.cancel">取消</button>
                 </div>
 
-                <div id="auth-error" style="color: var(--danger); font-size: 13px; min-height: 20px; margin-bottom: 8px;"></div>
-
-                <button class="btn btn-primary" id="auth-submit-btn" style="width: 100%; height: 45px; font-size: 16px;" onclick="submitAuth()" data-i18n="auth.login_button">登录</button>
-
-                <button type="button" id="auth-forgot-btn" onclick="openRecoveryView()" style="width: 100%; border: 0; background: transparent; color: var(--primary); padding: 12px 8px 2px; cursor: pointer; font-size: 14px;" data-i18n="auth.forgot_password">忘记密码</button>
-
-                <!-- 🧑‍💻 游客模式入口：无需登录即可使用全部功能，数据不持久化 -->
-                <button type="button" id="auth-guest-btn" class="btn btn-secondary" onclick="enterGuestMode()" style="width: 100%; height: 45px; font-size: 15px; margin-top: 14px;" data-i18n="auth.guest_mode_button">游客模式 · 先逛逛</button>
-
-                <div id="auth-guest-hint" style="color: var(--text-secondary); font-size: 12px; text-align: center; margin-top: 14px; line-height: 1.5;" data-i18n="auth.guest_hint">游客模式下数据不会保存，刷新页面即清空；登录后可云端永久保留</div>
-            </div>
-
-            <div id="auth-recovery-view" style="display: none;">
-                <div class="card-subtitle" data-i18n="auth.recovery_hint">输入注册时获得的恢复码，然后设置新密码。</div>
-                <input type="text" id="recovery-username" class="input-field" style="width: 100%; box-sizing: border-box; margin-bottom: 12px;" data-i18n-placeholder="auth.username_placeholder" placeholder="用户名" autocomplete="username">
-                <input type="text" id="recovery-code" class="input-field" style="width: 100%; box-sizing: border-box; margin-bottom: 12px; text-transform: uppercase;" data-i18n-placeholder="auth.recovery_code_placeholder" placeholder="12 位恢复码" autocomplete="one-time-code">
-                <div style="position: relative; margin-bottom: 8px;">
-                    <input type="password" id="recovery-new-password" class="input-field" style="width: 100%; box-sizing: border-box; padding-right: 72px;" data-i18n-placeholder="auth.new_password_placeholder" placeholder="新密码（至少 6 位）" autocomplete="new-password">
-                    <button type="button" onclick="togglePasswordVisibility('recovery-new-password', this)" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; padding: 8px;" data-i18n="auth.show_password">显示</button>
+                <!-- ④ 恢复码重设密码视图 -->
+                <div id="auth-recovery-view" class="fg-card-panel" style="display: none;">
+                    <h3 class="fg-subview-title" data-i18n="auth.reset_password">重设密码</h3>
+                    <p class="fg-subview-desc" data-i18n="auth.recovery_hint">输入注册时获得的恢复码，然后设置新密码。</p>
+                    <div class="fg-form-fields">
+                        <div class="fg-field-row">
+                            <span class="fg-field-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-4.33 0-8 2.17-8 4.85V20a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.15C20 16.17 16.33 14 12 14Z"/></svg>
+                            </span>
+                            <input type="text" id="recovery-username" class="fg-line-input" data-i18n-placeholder="auth.username_placeholder" placeholder="用户名" autocomplete="username">
+                        </div>
+                        <div class="fg-field-row">
+                            <span class="fg-field-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 14A4.5 4.5 0 1 1 12 9.5a4.48 4.48 0 0 1-.28 1.56L21 11.06V14h-2.5v2.2h-2.4V14H11.7A4.5 4.5 0 0 1 7.5 14Zm0-6a1.5 1.5 0 1 0 1.5 1.5A1.5 1.5 0 0 0 7.5 8Z"/></svg>
+                            </span>
+                            <input type="text" id="recovery-code" class="fg-line-input" style="text-transform: uppercase; letter-spacing: 1px;" data-i18n-placeholder="auth.recovery_code_placeholder" placeholder="12 位恢复码" autocomplete="one-time-code">
+                        </div>
+                        <div class="fg-field-row">
+                            <span class="fg-field-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 10h-1V7a4 4 0 0 0-8 0v3H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-3a2 2 0 0 1 4 0v3h-4V7Zm3 10.72V19a1 1 0 0 1-2 0v-1.28a1.75 1.75 0 1 1 2 0Z"/></svg>
+                            </span>
+                            <input type="password" id="recovery-new-password" class="fg-line-input" data-i18n-placeholder="auth.new_password_placeholder" placeholder="新密码（至少 6 位）" autocomplete="new-password">
+                            <button type="button" class="fg-eye-btn" onclick="togglePasswordVisibility('recovery-new-password', this)" data-i18n-title="auth.show_password" title="显示" aria-label="显示新密码">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="recovery-error" class="fg-auth-error"></div>
+                    <button type="button" class="fg-primary-btn" onclick="submitPasswordRecovery()" data-i18n="auth.reset_password">重设密码</button>
+                    <button type="button" class="fg-secondary-btn" onclick="closeRecoveryView()" data-i18n="auth.back_to_login">返回登录</button>
                 </div>
-                <div id="recovery-error" style="color: var(--danger); font-size: 13px; min-height: 20px; margin-bottom: 8px;"></div>
-                <button type="button" class="btn btn-primary" style="width: 100%;" onclick="submitPasswordRecovery()" data-i18n="auth.reset_password">重设密码</button>
-                <button type="button" class="btn btn-secondary" style="width: 100%; margin-top: 10px;" onclick="closeRecoveryView()" data-i18n="auth.back_to_login">返回登录</button>
             </div>
         </div>
     </div>
+    <script>
+    // 🛡️ 启动舞台绝对兜底：即使脚本异常或旧缓存阻断初始化，6 秒后强制解除纯色 splash 遮罩，绝不永久卡死。
+    (function () {
+        setTimeout(function () {
+            var stage = document.getElementById('fg-auth-stage');
+            var modal = document.getElementById('auth-modal');
+            if (stage && stage.dataset.state === 'splash') {
+                if (window.AuthStage) {
+                    window.AuthStage.morphTo('login', { instant: true });
+                } else if (modal) {
+                    modal.classList.remove('is-open');
+                    modal.style.display = 'none';
+                    document.body.style.overflow = '';
+                }
+            }
+        }, 6000);
+    })();
+    </script>
 
     <div id="recovery-code-modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.52); z-index: 3200; align-items: center; justify-content: center; padding: 16px;">
         <div style="background: var(--card-bg); width: min(420px, 100%); padding: 28px; border-radius: 24px; box-shadow: var(--shadow-lg);">
@@ -826,7 +1092,7 @@
     <div id="image-recognition-modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 3000; justify-content: center; align-items: center;">
         <div style="background: var(--card-bg); border-radius: 24px; padding: 0; max-width: 900px; width: 95%; max-height: 90vh; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.3);">
             <!-- 头部 -->
-            <div style="background: var(--primary-strong); padding: 24px 30px; display: flex; justify-content: space-between; align-items: center;">
+            <div style="background: var(--primary); padding: 24px 30px; display: flex; justify-content: space-between; align-items: center;">
                 <div>
                     <h2 style="margin: 0; color: white; font-size: 24px;" data-i18n="camera.title"> 拍照识菜</h2>
                     <div style="color: rgba(255,255,255,0.9); font-size: 14px; margin-top: 4px;" data-i18n="camera.subtitle">上传食材图片，AI 自动识别</div>

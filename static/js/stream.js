@@ -145,18 +145,18 @@
     const ctx = canvas.getContext('2d');
 
     // Warm paper background
-    ctx.fillStyle = '#F7F9F6';
+    ctx.fillStyle = '#FAF8F4';
     ctx.fillRect(0, 0, width, height);
 
     // Top editorial forest header
-    ctx.fillStyle = '#3E6B4F';
+    ctx.fillStyle = '#2A7B56';
     ctx.fillRect(0, 0, width, 168);
 
     // Subtle warm ochre rule
-    ctx.fillStyle = '#E0A26A';
+    ctx.fillStyle = '#E8914A';
     ctx.fillRect(0, 168, width, 5);
 
-    ctx.fillStyle = '#F7F9F6';
+    ctx.fillStyle = '#FAF8F4';
     ctx.font = 'bold 38px "LXGW WenKai", "Noto Serif SC", "STSong", serif';
     ctx.fillText('FoodGuardian AI', pad, 76);
 
@@ -169,14 +169,14 @@
     );
 
     const dateStr = new Date().toLocaleDateString(isEn ? 'en-US' : 'zh-CN');
-    ctx.fillStyle = '#E0A26A';
+    ctx.fillStyle = '#E8914A';
     ctx.font = '18px monospace';
     ctx.fillText(dateStr, width - pad - ctx.measureText(dateStr).width, 76);
 
     // Eco metrics strip
     const stripY = 198;
     ctx.fillStyle = '#FFFFFF';
-    ctx.strokeStyle = 'rgba(62, 107, 79, 0.16)';
+    ctx.strokeStyle = 'rgba(42, 123, 86, 0.16)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.roundRect(pad, stripY, contentWidth, 64, 12);
@@ -186,7 +186,7 @@
     const ecoMetrics = isEn
       ? [`Waste Saved: ${waste}`, `Water Saved: ${water}`, `CO2 Reduced: ${co2}`]
       : [`减少浪费 ${waste}`, `节约用水 ${water}`, `减少碳排 ${co2}`];
-    ctx.fillStyle = '#3E6B4F';
+    ctx.fillStyle = '#2A7B56';
     ctx.font = '600 20px "LXGW WenKai Screen", "Noto Sans SC", "PingFang SC", sans-serif';
     const colW = contentWidth / 3;
     ecoMetrics.forEach((label, idx) => {
@@ -197,7 +197,7 @@
     // Main recipe body card
     const cardY = 284;
     ctx.fillStyle = '#FFFFFF';
-    ctx.strokeStyle = 'rgba(62, 107, 79, 0.14)';
+    ctx.strokeStyle = 'rgba(42, 123, 86, 0.14)';
     ctx.beginPath();
     ctx.roundRect(pad, cardY, contentWidth, bodyHeight, 14);
     ctx.fill();

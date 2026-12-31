@@ -1,0 +1,969 @@
+/* ==========================================================================
+   FoodGuardian AI · 三态一体化启动/登录/注册动效舞台 (splash → login ↔ signup)
+   纯原生 CSS Variables + SVG 流体波纹 + 柔边遮罩 + Grid 高度插值，零依赖
+   ========================================================================== */
+
+/* ========================= 1. 顶部集中可调常量 ========================= */
+:root {
+    /* —— 时长与缓动曲线（轻盈丝滑派 ~1.65s） —— */
+    --fg-stage-ease:          cubic-bezier(0.22, 1, 0.36, 1);
+    --fg-stage-ease-out:      cubic-bezier(0.16, 1, 0.3, 1);
+    --fg-stage-morph-ms:      440ms;
+    --fg-stage-enter-ms:      620ms;
+    --fg-stage-card-enter-ms: 440ms;
+
+    /* —— 几何尺寸与卡片高度比例 —— */
+    --fg-stage-desktop-w:     430px;
+    --fg-stage-desktop-h:     min(844px, 92dvh);
+    --fg-stage-desktop-rad:   34px;
+    --fg-card-radius:         38px;
+    --fg-card-height-login:   61%;
+    --fg-card-height-signup:  71%;
+    --fg-btn-height:          52px;
+    --fg-btn-radius:          15px;
+
+    /* —— 三态配色：鲜绿 + 暖橙森林流光色温递进 —— */
+    /* ① splash：纯高饱和鲜翠绿 */
+    --fg-splash-bg:           #1D7A52;
+
+    /* ② login：深邃森绿 + 暖琥珀/杏橙暗涌 */
+    --fg-login-base-1:        #0D3B29;
+    --fg-login-base-2:        #16573D;
+    --fg-login-base-3:        #227653;
+    --fg-login-btn-bg:        #1E6B49;
+    --fg-login-btn-hover:     #17583B;
+    --fg-login-link:          #1E6B49;
+
+    /* ③ signup：明亮通透青翠 + 暖金杏橙光晕 */
+    --fg-signup-base-1:       #2E9C6B;
+    --fg-signup-base-2:       #45B883;
+    --fg-signup-base-3:       #62CE9B;
+    --fg-signup-btn-bg:       #2FA370;
+    --fg-signup-btn-hover:    #268D60;
+    --fg-signup-link:         #2FA370;
+
+    /* —— 白色卡片与极简控件色值（严格遵循规范） —— */
+    --fg-card-surface:        #FFFFFF;
+    --fg-input-divider:       #ECEEF4;
+    --fg-input-divider-focus: #2A7B56;
+    --fg-input-icon:          #3E4458;
+    --fg-input-text:          #1F2430;
+    --fg-input-placeholder:   #8E95A5;
+    --fg-input-eye:           #A0A7B8;
+    --fg-forgot-color:        #7D8A86;
+    --fg-muted-label:         #959BA8;
+    --fg-footer-muted:        #8D93A2;
+}
+
+/* ========================= 2. 舞台容器与响应式画幅 ========================= */
+#auth-modal.fg-auth-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: none;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    background: rgba(10, 22, 16, 0.58) !important;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    opacity: 1;
+    transition: opacity 0.42s var(--fg-stage-ease);
+    overflow: hidden !important;
+    box-sizing: border-box;
+}
+
+#auth-modal.fg-auth-overlay.is-open {
+    display: flex;
+}
+
+#auth-modal.fg-auth-overlay.is-fading-out {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* 桌面端居中沉浸竖屏画幅；移动端 100% 全屏 */
+#auth-modal.fg-auth-overlay > .fg-stage {
+    position: relative;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: 100vw !important;
+    max-height: 100dvh !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    overflow: hidden !important;
+    background: var(--fg-splash-bg);
+    box-shadow: none !important;
+    user-select: none;
+    -webkit-user-select: none;
+    box-sizing: border-box;
+    isolation: isolate;
+}
+
+@media (min-width: 640px) {
+    #auth-modal.fg-auth-overlay {
+        padding: 20px !important;
+    }
+
+    #auth-modal.fg-auth-overlay > .fg-stage {
+        width: min(100%, var(--fg-stage-desktop-w)) !important;
+        max-width: var(--fg-stage-desktop-w) !important;
+        height: var(--fg-stage-desktop-h) !important;
+        max-height: 92dvh !important;
+        border-radius: var(--fg-stage-desktop-rad) !important;
+        box-shadow:
+            0 24px 70px rgba(6, 22, 15, 0.42),
+            0 2px 10px rgba(6, 22, 15, 0.2),
+            inset 0 0 0 1px rgba(255, 255, 255, 0.14) !important;
+    }
+}
+
+/* 兼容横屏极矮屏幕：保证可访问不裁切 */
+@media (max-height: 620px) {
+    #auth-modal.fg-auth-overlay {
+        padding: 0 !important;
+    }
+    #auth-modal.fg-auth-overlay > .fg-stage {
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        border-radius: 0 !important;
+    }
+}
+
+/* ========================= 3. 多层流体波纹背景（视差 + 色温递进） ========================= */
+.fg-stage-bg {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    background: var(--fg-splash-bg);
+    cursor: default;
+}
+
+.fg-wave-layer {
+    position: absolute;
+    inset: -8%;
+    width: 116%;
+    height: 116%;
+    pointer-events: none;
+    will-change: transform, opacity;
+    transition:
+        opacity var(--fg-stage-morph-ms) var(--fg-stage-ease),
+        transform var(--fg-stage-morph-ms) var(--fg-stage-ease);
+}
+
+.fg-wave-layer svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* splash 态：纯电光鲜翠绿，波纹隐藏在下方偏右等待浮现 */
+.fg-stage[data-state="splash"] .fg-wave-layer--login {
+    opacity: 0;
+    transform: translate3d(5%, 9%, 0) scale(1.07) rotate(-2deg);
+}
+
+.fg-stage[data-state="splash"] .fg-wave-layer--signup {
+    opacity: 0;
+    transform: translate3d(8%, 12%, 0) scale(1.1) rotate(2deg);
+}
+
+/* login 态：深邃森绿 + 暖琥珀光晕亮相 */
+.fg-stage[data-state="login"] .fg-wave-layer--login {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    transition-duration: var(--fg-stage-morph-ms);
+}
+
+.fg-stage[data-state="login"] .fg-wave-layer--signup {
+    opacity: 0;
+    transform: translate3d(4%, -4%, 0) scale(1.05) rotate(2.4deg);
+}
+
+/* 阶段 2（splash → login）采用 700ms 柔推入 */
+.fg-stage.is-entering-login .fg-wave-layer--login {
+    transition-duration: var(--fg-stage-enter-ms);
+}
+
+/* signup 态：显著提亮为通透青绿 + 暖金杏橙，双层反向视差流动 */
+.fg-stage[data-state="signup"] .fg-wave-layer--login {
+    opacity: 0.14;
+    transform: translate3d(-4%, 4%, 0) scale(1.06) rotate(-2.2deg);
+}
+
+.fg-stage[data-state="signup"] .fg-wave-layer--signup {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+}
+
+/* ========================= 4. 顶部导航槽与共享元素 Logo ========================= */
+.fg-stage-header {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: calc(100% - var(--fg-card-height-login));
+    z-index: 2;
+    padding: max(20px, env(safe-area-inset-top)) 26px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    pointer-events: auto;
+    transition: height var(--fg-stage-morph-ms) var(--fg-stage-ease);
+    box-sizing: border-box;
+}
+
+.fg-stage[data-state="signup"] .fg-stage-header {
+    height: calc(100% - var(--fg-card-height-signup));
+}
+
+.fg-stage-topbar {
+    position: relative;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* 左上角目标槽位（供共享元素 Logo FLIP 测量停靠） */
+.fg-brand-slot {
+    position: relative;
+    height: 32px;
+    min-width: 150px;
+    display: inline-flex;
+    align-items: center;
+}
+
+/* 共享元素品牌锁组：在 splash 态全屏居中，在 login 态停靠左上角，在 signup 态淡出 */
+.fg-brand-lockup {
+    position: absolute;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: #FFFFFF;
+    pointer-events: none;
+    transform-origin: top left;
+    will-change: transform, opacity;
+}
+
+.fg-stage[data-state="splash"] .fg-brand-lockup {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+}
+
+.fg-stage[data-state="login"] .fg-brand-lockup {
+    top: max(24px, env(safe-area-inset-top));
+    left: 26px;
+    transform: translate(0, 0) scale(0.68);
+    opacity: 1;
+    transition: opacity 240ms var(--fg-stage-ease) 160ms;
+}
+
+.fg-stage[data-state="signup"] .fg-brand-lockup {
+    top: max(24px, env(safe-area-inset-top));
+    left: 26px;
+    transform: translate(-6px, 0) scale(0.66);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 140ms var(--fg-stage-ease), transform 160ms var(--fg-stage-ease), visibility 0s linear 140ms;
+}
+
+/* 原创「守护叶盾 + 餐碗弧环 + 暖金微光点」品牌标 */
+.fg-brand-mark {
+    width: 50px;
+    height: 50px;
+    flex-shrink: 0;
+    display: block;
+    overflow: visible;
+    filter: drop-shadow(0 3px 10px rgba(8, 36, 24, 0.18));
+}
+
+.fg-brand-piece-a,
+.fg-brand-piece-b,
+.fg-brand-spark {
+    transform-box: fill-box;
+    transform-origin: center;
+    will-change: transform, opacity;
+}
+
+.fg-brand-sprout {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    will-change: transform, opacity;
+}
+
+/* 流体波纹极其克制的环境呼吸微光（静止时不僵硬） */
+@keyframes fgWaveBreath {
+    0%, 100% { filter: brightness(1) saturate(1); }
+    50%      { filter: brightness(1.04) saturate(1.05); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .fg-stage[data-state="login"] .fg-wave-layer--login svg,
+    .fg-stage[data-state="signup"] .fg-wave-layer--signup svg {
+        animation: fgWaveBreath 9s ease-in-out infinite;
+    }
+}
+
+/* 品牌字样（支持柔边横向遮罩揭示） */
+.fg-brand-wordmark {
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    font-size: 27px;
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    line-height: 1;
+    white-space: nowrap;
+    color: #FFFFFF;
+}
+
+/* 左上角 < Back 返回按钮（仅 signup 态显示，login 态从可见与无障碍树隐藏） */
+.fg-back-btn {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%) translateX(-8px);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px 6px 0;
+    border: 0;
+    background: transparent;
+    color: #FFFFFF;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 200ms var(--fg-stage-ease), transform 240ms var(--fg-stage-ease), visibility 0s linear 200ms;
+}
+
+.fg-stage[data-state="signup"] .fg-back-btn {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(-50%) translateX(0);
+    transition: opacity 200ms var(--fg-stage-ease) 190ms, transform 240ms var(--fg-stage-ease) 190ms, visibility 0s linear 190ms;
+}
+
+.fg-back-btn:hover {
+    opacity: 0.85;
+}
+
+/* 顶部右侧操作区（极淡重播彩蛋按钮 + 非强制模式下关闭按钮） */
+.fg-header-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    z-index: 6;
+}
+
+.fg-stage[data-state="splash"] .fg-header-controls {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.fg-replay-btn,
+.fg-close-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 0;
+    background: rgba(255, 255, 255, 0.14);
+    color: rgba(255, 255, 255, 0.82);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    transition: background-color 180ms ease, opacity 180ms ease, transform 150ms ease;
+}
+
+.fg-replay-btn {
+    opacity: 0.80;
+    background: rgba(255, 255, 255, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.fg-replay-btn:hover,
+.fg-close-btn:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.24);
+}
+
+.fg-replay-btn:active,
+.fg-close-btn:active {
+    transform: scale(0.92);
+}
+
+/* ========================= 5. 柔边遮罩标题系统 ========================= */
+.fg-headline-stage {
+    position: relative;
+    min-height: 118px;
+    display: flex;
+    align-items: flex-end;
+    padding-bottom: 6px;
+    pointer-events: none;
+}
+
+.fg-headline-group {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 6px;
+    color: #FFFFFF;
+}
+
+.fg-headline-group--login {
+    opacity: 0;
+}
+
+.fg-headline-group--signup {
+    opacity: 0;
+}
+
+.fg-title-line {
+    display: block;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    font-size: clamp(31px, 8.2vw, 37px);
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    color: #FFFFFF;
+    text-shadow: 0 2px 14px rgba(8, 35, 23, 0.16);
+}
+
+.fg-subtitle {
+    margin-top: 8px;
+    font-size: 13.5px;
+    font-weight: 400;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.82);
+    letter-spacing: 0.01em;
+}
+
+/* 柔边遮罩揭示工具类：左→右 / 右→左 */
+.fg-soft-mask-ltr {
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 42%, transparent 58%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 42%, transparent 58%, transparent 100%);
+    -webkit-mask-size: 260% 100%;
+    mask-size: 260% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+}
+
+.fg-soft-mask-rtl {
+    -webkit-mask-image: linear-gradient(270deg, #000 0%, #000 42%, transparent 58%, transparent 100%);
+    mask-image: linear-gradient(270deg, #000 0%, #000 42%, transparent 58%, transparent 100%);
+    -webkit-mask-size: 260% 100%;
+    mask-size: 260% 100%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+}
+
+/* ========================= 6. 白色底部大圆角卡片（原地延展复用） ========================= */
+.fg-stage-card {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    height: var(--fg-card-height-login);
+    background: var(--fg-card-surface);
+    color: var(--fg-input-text);
+    border-radius: var(--fg-card-radius) var(--fg-card-radius) 0 0;
+    padding: 30px 28px max(22px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 -10px 40px rgba(10, 38, 25, 0.14);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+    will-change: transform, height;
+    transition:
+        height var(--fg-stage-morph-ms) var(--fg-stage-ease),
+        transform var(--fg-stage-card-enter-ms) var(--fg-stage-ease);
+}
+
+.fg-stage.is-snap-reset .fg-stage-card {
+    transition: none !important;
+}
+
+/* splash 态：卡片藏于屏幕底部外 */
+.fg-stage[data-state="splash"] .fg-stage-card {
+    transform: translate3d(0, 108%, 0);
+    pointer-events: none;
+    visibility: hidden;
+}
+
+.fg-stage[data-state="login"] .fg-stage-card {
+    height: var(--fg-card-height-login);
+    transform: translate3d(0, 0, 0);
+}
+
+.fg-stage[data-state="signup"] .fg-stage-card {
+    height: var(--fg-card-height-signup);
+    transform: translate3d(0, 0, 0);
+}
+
+/* 卡片内部表单面板：垂直弹性分配 */
+.fg-card-panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.fg-card-panel[hidden] {
+    display: none !important;
+}
+
+/* 卡片内容入场轻微错峰 */
+.fg-stagger-item {
+    will-change: transform, opacity;
+}
+
+/* ========================= 7. 极简无外框下划线输入框 ========================= */
+.fg-form-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.fg-field-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 48px;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--fg-input-divider);
+    transition: border-color 220ms var(--fg-stage-ease);
+}
+
+.fg-field-row::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 1.5px;
+    background: var(--fg-input-divider-focus);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 280ms var(--fg-stage-ease);
+    pointer-events: none;
+}
+
+.fg-field-row:focus-within::after {
+    transform: scaleX(1);
+}
+
+.fg-stage[data-state="signup"] .fg-field-row::after {
+    background: var(--fg-signup-btn-bg);
+}
+
+.fg-field-icon {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    color: var(--fg-input-icon);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.fg-field-icon svg {
+    width: 17px;
+    height: 17px;
+    display: block;
+}
+
+.fg-line-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    border: 0 !important;
+    outline: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 14.5px;
+    font-weight: 450;
+    color: var(--fg-input-text) !important;
+    caret-color: var(--fg-login-btn-bg);
+}
+
+.fg-line-input::placeholder {
+    color: var(--fg-input-placeholder) !important;
+    font-weight: 400;
+}
+
+/* 密码显隐眼睛图标 */
+.fg-eye-btn {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border: 0;
+    background: transparent;
+    color: var(--fg-input-eye);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    border-radius: 8px;
+    transition: color 180ms ease, background-color 180ms ease;
+}
+
+.fg-eye-btn:hover {
+    color: var(--fg-input-icon);
+    background: rgba(62, 68, 88, 0.06);
+}
+
+.fg-eye-btn svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+}
+
+/* —— 高度插值折叠槽（禁止 display:none 闪现，纯 Grid 0fr ↔ 1fr 平滑撑开） —— */
+.fg-collapse-slot {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-4px);
+    pointer-events: none;
+    transition:
+        grid-template-rows var(--fg-stage-morph-ms) var(--fg-stage-ease),
+        opacity calc(var(--fg-stage-morph-ms) * 0.72) var(--fg-stage-ease),
+        transform var(--fg-stage-morph-ms) var(--fg-stage-ease),
+        margin var(--fg-stage-morph-ms) var(--fg-stage-ease);
+}
+
+.fg-collapse-slot > .fg-collapse-inner {
+    overflow: hidden;
+    min-height: 0;
+}
+
+.fg-collapse-slot.is-expanded {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+}
+
+/* 确认密码槽：login 折叠、signup 展开 */
+.fg-stage[data-state="signup"] .fg-confirm-slot {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+    margin-top: 6px;
+}
+
+/* 忘记密码槽：login 展开、signup 折叠 */
+.fg-forgot-slot {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+    margin-top: 8px;
+}
+
+.fg-stage[data-state="signup"] .fg-forgot-slot {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(-4px);
+    pointer-events: none;
+    margin-top: 0;
+}
+
+.fg-forgot-row {
+    display: flex;
+    justify-content: flex-end;
+    padding: 2px 0;
+}
+
+.fg-forgot-btn {
+    border: 0;
+    background: transparent;
+    color: var(--fg-forgot-color);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    padding: 4px 2px;
+    transition: color 180ms ease;
+}
+
+.fg-forgot-btn:hover {
+    color: var(--fg-login-link);
+}
+
+/* 错误消息行 */
+.fg-auth-error {
+    color: #D94B3D;
+    font-size: 12.5px;
+    line-height: 1.45;
+    min-height: 18px;
+    margin: 8px 0 10px;
+}
+
+/* ========================= 8. 主按钮（色值插值 + 中空交叉文案） ========================= */
+.fg-primary-btn {
+    width: 100%;
+    height: var(--fg-btn-height);
+    border: 0;
+    border-radius: var(--fg-btn-radius);
+    background: var(--fg-login-btn-bg);
+    color: #FFFFFF;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 22px rgba(24, 96, 65, 0.22);
+    transition:
+        background-color var(--fg-stage-morph-ms) var(--fg-stage-ease),
+        box-shadow var(--fg-stage-morph-ms) var(--fg-stage-ease),
+        transform 140ms ease,
+        opacity 180ms ease;
+}
+
+.fg-primary-btn:hover:not(:disabled) {
+    background: var(--fg-login-btn-hover);
+}
+
+.fg-primary-btn:active:not(:disabled) {
+    transform: scale(0.985);
+}
+
+.fg-primary-btn:disabled {
+    opacity: 0.72;
+    cursor: not-allowed;
+}
+
+.fg-stage[data-state="signup"] .fg-primary-btn {
+    background: var(--fg-signup-btn-bg);
+    box-shadow: 0 8px 24px rgba(47, 163, 112, 0.26);
+}
+
+.fg-stage[data-state="signup"] .fg-primary-btn:hover:not(:disabled) {
+    background: var(--fg-signup-btn-hover);
+}
+
+.fg-btn-label {
+    display: inline-block;
+    will-change: opacity, transform;
+}
+
+/* ========================= 9. 快捷图标区（无两侧分割线、无圆框底座） ========================= */
+.fg-continue-block {
+    margin-top: auto;
+    padding-top: 20px;
+    text-align: center;
+}
+
+.fg-continue-label {
+    font-size: 12px;
+    font-weight: 450;
+    color: var(--fg-muted-label);
+    margin-bottom: 16px;
+}
+
+.fg-quick-icons {
+    display: flex;
+    align-items: center;
+    justify-content: space-evenly;
+    max-width: 286px;
+    margin: 0 auto 22px;
+}
+
+.fg-quick-icon-btn {
+    position: relative;
+    border: 0;
+    background: transparent;
+    padding: 6px 8px;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    color: var(--fg-input-icon);
+    border-radius: 10px;
+    transition: transform 160ms var(--fg-stage-ease), opacity 160ms ease;
+}
+
+.fg-quick-icon-btn:hover {
+    transform: translateY(-2px);
+}
+
+.fg-quick-icon-btn:active {
+    transform: scale(0.92);
+}
+
+.fg-quick-icon-btn svg {
+    width: 24px;
+    height: 24px;
+    display: block;
+}
+
+.fg-quick-icon-caption {
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--fg-muted-label);
+    white-space: nowrap;
+}
+
+/* ========================= 10. 底部模式切换提示 ========================= */
+.fg-footer-switch {
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.5;
+    padding-bottom: 2px;
+    will-change: opacity;
+}
+
+.fg-footer-switch-text {
+    color: var(--fg-footer-muted);
+    margin-right: 5px;
+}
+
+.fg-footer-switch-link {
+    border: 0;
+    background: transparent;
+    padding: 2px 4px;
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--fg-login-link);
+    cursor: pointer;
+    transition: color var(--fg-stage-morph-ms) var(--fg-stage-ease), opacity 160ms ease;
+}
+
+.fg-stage[data-state="signup"] .fg-footer-switch-link {
+    color: var(--fg-signup-link);
+}
+
+.fg-footer-switch-link:hover {
+    opacity: 0.78;
+}
+
+/* ========================= 11. 卡片内子视图（已登录 / 恢复码 / 注销） ========================= */
+.fg-subview-title {
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--fg-input-text);
+    margin: 0 0 6px;
+}
+
+.fg-subview-desc {
+    font-size: 13px;
+    color: var(--fg-muted-label);
+    line-height: 1.6;
+    margin: 0 0 18px;
+}
+
+.fg-secondary-btn {
+    width: 100%;
+    height: 46px;
+    border-radius: 13px;
+    border: 1px solid var(--fg-input-divider);
+    background: #F7F8FA;
+    color: var(--fg-input-icon);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 10px;
+    transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.fg-secondary-btn:hover {
+    background: #EFF2F6;
+    border-color: #DDE1EA;
+}
+
+.fg-danger-btn {
+    width: 100%;
+    height: 48px;
+    border: 0;
+    border-radius: 14px;
+    background: #D94B3D;
+    color: #FFFFFF;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.fg-danger-link {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: #D94B3D;
+    padding: 12px 8px 2px;
+    cursor: pointer;
+    font-size: 13.5px;
+    font-weight: 500;
+}
+
+.fg-logged-avatar {
+    width: 64px;
+    height: 64px;
+    margin: 8px auto 14px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #DFF0E6, #FCEBDD);
+    color: #1F5E40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    font-weight: 700;
+}
+
+/* 确保 Toast 始终在三态舞台（3000）与恢复码弹窗（3200）之上，不拦截底层按钮点击 */
+.toast {
+    z-index: 4200 !important;
+    top: 14px !important;
+    padding: 10px 20px !important;
+    border-radius: 14px !important;
+    font-size: 13.5px !important;
+    max-width: min(92vw, 440px);
+    pointer-events: none !important;
+}
+
+@media (max-width: 1179px) {
+    .toast {
+        top: 68px !important;
+        padding: 9px 16px !important;
+        font-size: 13px !important;
+    }
+}
+
+[data-theme="dark"] .toast {
+    background: #1B3025 !important;
+    color: #EAF5EE !important;
+    border: 1px solid rgba(111, 201, 143, 0.34) !important;
+}
+
+/* ========================= 12. 减少动态效果无障碍支持 ========================= */
+@media (prefers-reduced-motion: reduce) {
+    .fg-stage *,
+    .fg-stage *::before,
+    .fg-stage *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+}

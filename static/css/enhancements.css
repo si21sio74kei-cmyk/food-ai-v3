@@ -5,37 +5,42 @@
    状态徽章浅色底等）需要单独反色。 */
 
 /* ============================ 深色主题变量 ============================ */
-[data-theme="dark"] {
-    --primary:          #7FBF8F;
-    --primary-light:    #9AD2A7;
-    --primary-strong:   #6AAE7C;
-    --primary-soft:     rgba(127, 191, 143, 0.14);
+:root {
+    color-scheme: light;
+}
 
-    --secondary:        #E89B5C;
-    --secondary-light:  #F0B986;
-    --accent:           #F2A65A;
+[data-theme="dark"] {
+    color-scheme: dark;
+    --primary:          #6FC98F;
+    --primary-light:    #8EDBAA;
+    --primary-strong:   #56B57C;
+    --primary-soft:     rgba(111, 201, 143, 0.16);
+
+    --secondary:        #F0A560;
+    --secondary-light:  #F5BC85;
+    --accent:           #F5A84E;
     --earth:            #C9A87C;
 
     --bg:               #0F1511;
-    --bg-wash-a:        rgba(127, 191, 143, 0.05);
-    --bg-wash-b:        rgba(232, 155, 92, 0.04);
+    --bg-wash-a:        rgba(111, 201, 143, 0.06);
+    --bg-wash-b:        rgba(240, 165, 96, 0.06);
     --card-bg:          #17201A;
     --card-bg-warm:     #17201A;
     --card-bg-muted:    #131B16;
     --surface-hover:    #1F2A23;
 
-    --container-green:   #1E3026;
-    --on-container-green:#A9D8B4;
+    --container-green:   #1B3025;
+    --on-container-green:#A9E0BC;
     --container-blue:    #16283B;
     --on-container-blue: #A3CCEF;
-    --container-orange:  #3A2A18;
-    --on-container-orange:#F3C08F;
+    --container-orange:  #3A2915;
+    --on-container-orange:#F5C596;
     --container-red:     #3B1F1B;
     --on-container-red:  #F5AE9F;
 
-    --border:           rgba(127, 191, 143, 0.16);
-    --border-strong:    rgba(127, 191, 143, 0.28);
-    --border-focus:     rgba(127, 191, 143, 0.52);
+    --border:           rgba(111, 201, 143, 0.16);
+    --border-strong:    rgba(111, 201, 143, 0.28);
+    --border-focus:     rgba(111, 201, 143, 0.52);
 
     --text-primary:     #EAF3EC;
     --text-secondary:   #C2D0C6;
@@ -73,7 +78,7 @@
 [data-theme="dark"] select.input-field {
     background: #111915;
     color: var(--text-primary);
-    border-color: rgba(127, 191, 143, 0.26);
+    border-color: rgba(111, 201, 143, 0.26);
 }
 
 [data-theme="dark"] .input-field::placeholder {
@@ -83,7 +88,102 @@
 [data-theme="dark"] .intake-table select,
 [data-theme="dark"] .intake-table input {
     background: #111915;
-    border-color: rgba(127, 191, 143, 0.26);
+    color: var(--text-primary);
+    border-color: rgba(111, 201, 143, 0.32);
+}
+
+[data-theme="dark"] .intake-table th,
+[data-theme="dark"] .intake-table thead th {
+    background: #1C3A2B;
+    color: #EAF5EE;
+}
+
+[data-theme="dark"] .intake-table-scroll {
+    scrollbar-color: rgba(111, 201, 143, 0.38) #131B16;
+    scrollbar-width: thin;
+}
+
+[data-theme="dark"] .intake-table-scroll::-webkit-scrollbar {
+    height: 7px;
+}
+
+[data-theme="dark"] .intake-table-scroll::-webkit-scrollbar-track {
+    background: #131B16;
+    border-radius: 999px;
+}
+
+[data-theme="dark"] .intake-table-scroll::-webkit-scrollbar-thumb {
+    background: rgba(111, 201, 143, 0.38);
+    border-radius: 999px;
+}
+
+/* —— 统一全站复选框（食谱页 & 采购页一致）与日期选择器图标可见性 —— */
+input[type="checkbox"] {
+    accent-color: var(--primary);
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+/* —— 日期输入框自定义跨端日历图标（避免不同浏览器原生图标隐身） —— */
+.fg-date-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.fg-date-wrap .input-field {
+    padding-right: 40px;
+}
+
+.fg-date-icon-btn {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 28px;
+    height: 28px;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    border-radius: 6px;
+    transition: color 180ms ease, background-color 180ms ease;
+}
+
+.fg-date-icon-btn:hover {
+    color: var(--primary);
+    background: var(--primary-soft);
+}
+
+.fg-date-wrap input[type="date"]::-webkit-calendar-picker-indicator {
+    opacity: 0;
+    position: absolute;
+    right: 0;
+    width: 38px;
+    height: 100%;
+    cursor: pointer;
+}
+
+/* —— 导航胶囊焦点态：点击不显刺眼蓝框，仅键盘导航显示品牌绿焦点环 —— */
+.tab-item:focus {
+    outline: none;
+}
+
+.tab-item:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+/* —— 移动端底部导航安全留白：防止底部按钮被悬浮 TabBar 遮挡 —— */
+@media (max-width: 1179px) {
+    .page-container {
+        padding-bottom: calc(116px + env(safe-area-inset-bottom)) !important;
+    }
 }
 
 /* —— 滑块轨道 —— */
@@ -123,12 +223,12 @@
 /* —— 聊天消息区（若存在）—— */
 [data-theme="dark"] #chat-messages {
     background: #111915;
-    border-color: rgba(127, 191, 143, 0.18);
+    border-color: rgba(111, 201, 143, 0.18);
 }
 
 /* —— 表格悬停 —— */
 [data-theme="dark"] tr:hover {
-    background: rgba(127, 191, 143, 0.06);
+    background: rgba(111, 201, 143, 0.06);
 }
 
 /* ==========================================================================
@@ -269,12 +369,12 @@
 
 [data-theme="dark"] .fg-select-trigger {
     background: #111915;
-    border-color: rgba(127, 191, 143, 0.26);
+    border-color: rgba(111, 201, 143, 0.26);
 }
 
 [data-theme="dark"] .fg-select-menu {
     background: #17201A;
-    border-color: rgba(127, 191, 143, 0.30);
+    border-color: rgba(111, 201, 143, 0.30);
 }
 
 [data-theme="dark"] .fg-select-option.is-selected {

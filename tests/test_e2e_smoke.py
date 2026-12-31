@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """端到端冒烟测试（Playwright）：验证前端在真实浏览器中可渲染、可交互、无 JS 报错。
 
 与 test_app.py（后端 + 静态检查）互补，本文件聚焦「真浏览器运行时稳定性」。
@@ -58,7 +57,7 @@ class TestFrontendE2ESmoke(unittest.TestCase):
         try:
             from playwright.sync_api import sync_playwright  # noqa: F401
         except ImportError:
-            raise unittest.SkipTest('playwright 未安装，跳过 E2E 测试')
+            raise unittest.SkipTest('playwright 未安装，跳过 E2E 测试') from None
 
         # 启动 Flask 服务
         if _port_in_use(TEST_PORT):

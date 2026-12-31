@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
 
 from flask import Blueprint, g, jsonify, request
 
@@ -245,137 +245,190 @@ def shopping_price_feedback():
 
 @bp.route('/api/fridge/add', methods=['POST'])
 def add_fridge_item():
-    """添加冰箱食材"""
+    """添加冰箱食材（同名+同单位自动合并数量，避免重复条目堆积）"""
     data = request.get_json(silent=True) or {}
-    item = {
-        'name': data.get('name', ''),
-        'quantity': data.get('quantity', 0),
-        'unit': data.get('unit', 'g'),
-        'expiry_date': data.get('expiry_date', ''),
-        'added_date': now_china().strftime('%Y-%m-%d')
-    }
+    name = str(data.get('name') or '').strip()[:30]
+    if not name:
+        return jsonify({'success': False, 'error': '请输入食材名称'}), 400
+    try:
+        quantity = round(float(data.get('quantity', 0)), 1)
+        if not 0 <= quantity <= 100000:
+            raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': '数量必须是 0 到 100000 之间的数字'}), 400
+    unit = str(data.get('unit') or 'g').strip()[:10] or 'g'
+    expiry_date = str(data.get('expiry_date') or '').strip()[:10]
+    if expiry_date:
+        try:
+            date.fromisoformat(expiry_date)
+        except ValueError:
+            return jsonify({'success': False, 'error': '保质期日期格式不正确'}), 400
 
     current_data = load_data()
     if 'fridge_inventory' not in current_data:
         current_data['fridge_inventory'] = []
 
-    current_data['fridge_inventory'].append(item)
+    inventory = current_data['fridge_inventory']
+    # 同名 + 同单位 → 合并数量（新保质期若填写则覆盖，体现用户最新意图）
+    merged = False
+    existing = next(
+        (it for it in inventory
+         if isinstance(it, dict) and it.get('name') == name and (it.get('unit') or 'g') == unit),
+        None
+    )
+    if existing is not None:
+        try:
+            base_quantity = round(float(existing.get('quantity', 0)), 1)
+        except (TypeError, ValueError):
+            base_quantity = 0
+        existing['quantity'] = min(100000, round(base_quantity + quantity, 1))
+        if expiry_date:
+            existing['expiry_date'] = expiry_date
+        merged = True
+    else:
+        inventory.append({
+            'id': str(uuid.uuid4()),
+            'name': name,
+            'quantity': quantity,
+            'unit': unit,
+            'expiry_date': expiry_date,
+            'added_date': now_china().strftime('%Y-%m-%d')
+        })
     save_data(current_data)
 
     enriched = annotate_fridge_expiry(current_data['fridge_inventory'])
-    return jsonify({'success': True, 'inventory': enriched, 'expiry_summary': summarize_fridge_expiry(enriched)})
+    return jsonify({'success': True, 'merged': merged,
+                    'inventory': enriched,
+                    'expiry_summary': summarize_fridge_expiry(enriched)})
 
 @bp.route('/api/fridge/list', methods=['GET'])
 def list_fridge_items():
-    """列出冰箱食材"""
+    """列出冰箱食材（旧数据无 id 的条目自动补齐并固化，供按 id 删除使用）"""
     current_data = load_data()
     inventory = current_data.get('fridge_inventory', [])
+    changed = False
+    for item in inventory:
+        if isinstance(item, dict) and not item.get('id'):
+            item['id'] = str(uuid.uuid4())
+            changed = True
+    if changed:
+        save_data(current_data)
     enriched = annotate_fridge_expiry(inventory)
     return jsonify({'success': True, 'inventory': enriched, 'expiry_summary': summarize_fridge_expiry(enriched)})
 
-@bp.route('/api/fridge/delete/<int:index>', methods=['DELETE'])
-def delete_fridge_item(index):
-    """删除冰箱食材"""
+@bp.route('/api/fridge/delete/<identifier>', methods=['DELETE'])
+def delete_fridge_item(identifier):
+    """删除冰箱食材：优先按记录 id 精确定位；纯数字视为旧版列表索引（兼容旧缓存前端）。"""
     current_data = load_data()
     inventory = current_data.get('fridge_inventory', [])
 
-    if 0 <= index < len(inventory):
+    index = next(
+        (i for i, it in enumerate(inventory)
+         if isinstance(it, dict) and it.get('id') == identifier),
+        None
+    )
+    if index is None and identifier.isdigit():
+        index = int(identifier)
+
+    if index is not None and 0 <= index < len(inventory):
         inventory.pop(index)
         current_data['fridge_inventory'] = inventory
         save_data(current_data)
         enriched = annotate_fridge_expiry(inventory)
         return jsonify({'success': True, 'inventory': enriched, 'expiry_summary': summarize_fridge_expiry(enriched)})
     else:
-        return jsonify({'success': False, 'error': '索引无效'})
+        return jsonify({'success': False, 'error': '条目不存在或已被删除'}), 404
 
-@bp.route('/api/intake/edit/<int:index>', methods=['PUT'])
-def edit_intake_record(index):
-    """编辑摄入记录"""
+def _locate_today_record(records, identifier):
+    """在今日记录中定位目标记录：优先按 id 精确匹配，纯数字视为旧版「今日列表索引」。
+
+    返回记录在总列表中的下标；找不到返回 None。
+    按 id 定位可避免「两条内容完全相同的记录永远命中第一条」以及
+    多端并发下索引错位导致的删改错条目问题。
+    """
+    today = now_china().strftime('%Y-%m-%d')
+    today_records = [r for r in records if isinstance(r, dict) and r.get('date') == today]
+    pos_in_today = next(
+        (i for i, r in enumerate(today_records) if r.get('id') == identifier),
+        None
+    )
+    if pos_in_today is None:
+        if not (identifier.isdigit() and 0 <= int(identifier) < len(today_records)):
+            return None
+        pos_in_today = int(identifier)
+    return records.index(today_records[pos_in_today])
+
+@bp.route('/api/intake/edit/<identifier>', methods=['PUT'])
+def edit_intake_record(identifier):
+    """编辑摄入记录（按记录 id 定位）"""
     data = request.get_json(silent=True) or {}
     current_data = load_data()
     records = current_data.get('daily_intake_records', [])
 
-    # 筛选今日记录
-    today = now_china().strftime('%Y-%m-%d')
-    today_records = [r for r in records if r.get('date') == today]
+    original_index = _locate_today_record(records, identifier)
+    if original_index is None:
+        return jsonify({'success': False, 'error': '记录不存在或已被删除'}), 404
 
-    if 0 <= index < len(today_records):
-        # 找到原始记录在总列表中的位置
-        original_index = records.index(today_records[index])
+    try:
+        records[original_index].update(
+            validate_intake_values(data, records[original_index])
+        )
+    except (TypeError, ValueError) as exc:
+        return jsonify({'success': False, 'error': str(exc)}), 400
+    meal_type = str(data.get('meal_type') or records[original_index].get('meal_type') or '')
+    if meal_type in VALID_MEAL_TYPES:
+        records[original_index]['meal_type'] = meal_type
 
-        try:
-            records[original_index].update(
-                validate_intake_values(data, records[original_index])
-            )
-        except (TypeError, ValueError) as exc:
-            return jsonify({'success': False, 'error': str(exc)}), 400
-        meal_type = str(data.get('meal_type') or records[original_index].get('meal_type') or '')
-        if meal_type in VALID_MEAL_TYPES:
-            records[original_index]['meal_type'] = meal_type
+    current_data['daily_intake_records'] = records
+    save_data(current_data)
 
-        current_data['daily_intake_records'] = records
-        save_data(current_data)
+    return jsonify({'success': True, 'records': records})
 
-        return jsonify({'success': True, 'records': records})
-    else:
-        return jsonify({'success': False, 'error': '索引无效'})
-
-@bp.route('/api/intake/delete/<int:index>', methods=['DELETE'])
-def delete_intake_record(index):
-    """删除摄入记录"""
+@bp.route('/api/intake/delete/<identifier>', methods=['DELETE'])
+def delete_intake_record(identifier):
+    """删除摄入记录（按记录 id 定位）"""
     current_data = load_data()
     records = current_data.get('daily_intake_records', [])
 
-    # 筛选今日记录
-    today = now_china().strftime('%Y-%m-%d')
-    today_records = [r for r in records if r.get('date') == today]
+    original_index = _locate_today_record(records, identifier)
+    if original_index is None:
+        return jsonify({'success': False, 'error': '记录不存在或已被删除'}), 404
 
-    if 0 <= index < len(today_records):
-        # 找到原始记录在总列表中的位置
-        original_index = records.index(today_records[index])
-        records.pop(original_index)
+    records.pop(original_index)
 
-        current_data['daily_intake_records'] = records
-        save_data(current_data)
+    current_data['daily_intake_records'] = records
+    save_data(current_data)
 
-        return jsonify({'success': True, 'records': records})
-    else:
-        return jsonify({'success': False, 'error': '索引无效'})
+    return jsonify({'success': True, 'records': records})
 
-@bp.route('/api/intake/update/<int:index>', methods=['PUT'])
-def update_intake_record(index):
-    """🆕 更新摄入记录 - 允许用户手动修改摄入量"""
+@bp.route('/api/intake/update/<identifier>', methods=['PUT'])
+def update_intake_record(identifier):
+    """🆕 更新摄入记录 - 允许用户手动修改摄入量（按记录 id 定位）"""
     data = request.get_json(silent=True) or {}
     current_data = load_data()
     records = current_data.get('daily_intake_records', [])
 
-    # 筛选今日记录
-    today = now_china().strftime('%Y-%m-%d')
-    today_records = [r for r in records if r.get('date') == today]
+    original_index = _locate_today_record(records, identifier)
+    if original_index is None:
+        return jsonify({'success': False, 'error': '记录不存在或已被删除'}), 404
 
-    if 0 <= index < len(today_records):
-        # 找到原始记录在总列表中的位置
-        original_index = records.index(today_records[index])
+    try:
+        records[original_index].update(validate_intake_values(data))
+    except (TypeError, ValueError) as exc:
+        return jsonify({'success': False, 'error': str(exc)}), 400
+    meal_type = str(data.get('meal_type') or records[original_index].get('meal_type') or '')
+    if meal_type in VALID_MEAL_TYPES:
+        records[original_index]['meal_type'] = meal_type
 
-        try:
-            records[original_index].update(validate_intake_values(data))
-        except (TypeError, ValueError) as exc:
-            return jsonify({'success': False, 'error': str(exc)}), 400
-        meal_type = str(data.get('meal_type') or records[original_index].get('meal_type') or '')
-        if meal_type in VALID_MEAL_TYPES:
-            records[original_index]['meal_type'] = meal_type
+    log_info('%s', f"\n✏️ [update_intake] 更新记录 {identifier}:")
+    log_info('%s', f"   蔬菜: {records[original_index]['vegetables']}g")
+    log_info('%s', f"   水果: {records[original_index]['fruits']}g")
+    log_info('%s', f"   肉类: {records[original_index]['meat']}g")
+    log_info('%s', f"   蛋类: {records[original_index]['eggs']}g")
+    current_data['daily_intake_records'] = records
+    save_data(current_data)
 
-        log_info('%s', f"\n✏️ [update_intake] 更新记录 {index}:")
-        log_info('%s', f"   蔬菜: {records[original_index]['vegetables']}g")
-        log_info('%s', f"   水果: {records[original_index]['fruits']}g")
-        log_info('%s', f"   肉类: {records[original_index]['meat']}g")
-        log_info('%s', f"   蛋类: {records[original_index]['eggs']}g")
-        current_data['daily_intake_records'] = records
-        save_data(current_data)
-
-        return jsonify({'success': True, 'record': records[original_index]})
-    else:
-        return jsonify({'success': False, 'error': '索引无效'})
+    return jsonify({'success': True, 'record': records[original_index]})
 
 @bp.route('/api/intake/history/7days', methods=['GET'])
 def get_7days_history():
@@ -392,11 +445,11 @@ def get_7days_history():
 
     # 按日期分组统计
     history = []
-    for date in dates:
-        day_records = [r for r in records if r.get('date') == date]
+    for day in dates:
+        day_records = [r for r in records if r.get('date') == day]
         if day_records:
             total = {
-                'date': date,
+                'date': day,
                 'vegetables': sum(r.get('vegetables', 0) for r in day_records),
                 'fruits': sum(r.get('fruits', 0) for r in day_records),
                 'meat': sum(r.get('meat', 0) for r in day_records),

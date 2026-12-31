@@ -1,5 +1,9 @@
-// ==================== 认证模块 ====================
-// 从 app.js 拆分而出（适度模块化），依赖全局状态与工具函数（showToast 等）。
+// ==================== 认证模块（与三态一体化舞台 AuthStage 深度桥接） ====================
+// 依赖全局状态（currentUser / authMode / authEnabled / isGuestMode）与 AuthStage / showToast。
+
+const EYE_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+const EYE_ON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+
 function translateAuthError(msg) {
     if (window.i18n && msg) {
         for (const [cn, key] of Object.entries(AUTH_ERROR_MAP)) {
@@ -61,10 +65,32 @@ function updateAuthUI() {
         icon.textContent = '😊';
         btn.title = currentUser.username;
     } else {
-        icon.textContent = isGuestMode ? '👤' : '👤';
+        icon.textContent = '👤';
         btn.title = window.i18n
             ? window.i18n.t(isGuestMode ? 'auth.guest_mode_enabled' : 'auth.login_title')
             : (isGuestMode ? '游客模式 · 数据不会保存' : '账号登录');
+    }
+}
+
+function syncAuthStageChrome() {
+    const forced = authEnabled && !currentUser && !isGuestMode;
+    const closeBtn = document.getElementById('auth-close-btn');
+    if (closeBtn) {
+        closeBtn.style.display = forced ? 'none' : 'inline-flex';
+    }
+}
+
+function resetPasswordInputElement(inputId) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    input.value = '';
+    input.type = 'password';
+    const toggleBtn = input.parentElement ? input.parentElement.querySelector('.fg-eye-btn') : null;
+    if (toggleBtn) {
+        toggleBtn.innerHTML = EYE_OFF_SVG;
+        const label = window.i18n ? window.i18n.t('auth.show_password') : '显示密码';
+        toggleBtn.setAttribute('aria-label', label);
+        toggleBtn.title = label;
     }
 }
 
@@ -72,59 +98,65 @@ function handleAuthButtonClick() {
     openAuthModal();
 }
 
-function openAuthModal() {
-    document.getElementById('auth-modal').style.display = 'flex';
+function openAuthModal(options = {}) {
+    const modal = document.getElementById('auth-modal');
+    if (!modal) return;
+
+    modal.classList.remove('is-fading-out');
+    modal.classList.add('is-open');
+    modal.style.display = 'flex';
+    document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
-    document.getElementById('auth-error').textContent = '';
+
+    const errEl = document.getElementById('auth-error');
+    if (errEl) errEl.textContent = '';
+
     const loggedView = document.getElementById('auth-logged-view');
     const formView = document.getElementById('auth-form-view');
-    document.getElementById('auth-recovery-view').style.display = 'none';
-    document.getElementById('auth-delete-view').style.display = 'none';
+    const recoveryView = document.getElementById('auth-recovery-view');
+    const deleteView = document.getElementById('auth-delete-view');
+    if (recoveryView) recoveryView.style.display = 'none';
+    if (deleteView) deleteView.style.display = 'none';
 
-    // 🔐 强制登录模式（账号系统已启用且未登录）：隐藏关闭按钮 + 切换提示文案
-    const forced = authEnabled && !currentUser;
-    const closeBtn = document.getElementById('auth-close-btn');
-    if (closeBtn) closeBtn.style.display = forced ? 'none' : 'block';
-    const hint = document.getElementById('auth-guest-hint');
-    if (hint) {
-        hint.textContent = window.i18n
-            ? window.i18n.t(forced ? 'auth.required_hint' : 'auth.guest_hint')
-            : (forced ? '🔐 请登录或注册后开始使用' : '💡 游客模式下数据仅保存在本机，登录后云端同步');
-    }
+    syncAuthStageChrome();
 
     if (currentUser) {
-        loggedView.style.display = 'block';
-        formView.style.display = 'none';
-        document.getElementById('auth-logged-username').textContent = currentUser.username || '';
+        if (window.AuthStage) window.AuthStage.morphTo('login', { instant: true });
+        if (loggedView) loggedView.style.display = 'flex';
+        if (formView) formView.style.display = 'none';
+        const nameEl = document.getElementById('auth-logged-username');
+        if (nameEl) nameEl.textContent = currentUser.username || '';
+        const avatarEl = document.getElementById('auth-logged-avatar');
+        if (avatarEl && currentUser.username) {
+            avatarEl.textContent = currentUser.username.charAt(0).toUpperCase();
+        }
     } else {
-        loggedView.style.display = 'none';
-        formView.style.display = 'block';
-        switchAuthTab(authMode);
+        if (loggedView) loggedView.style.display = 'none';
+        if (formView) formView.style.display = 'flex';
+
+        const targetState = options.mode === 'signup' || options.mode === 'register' ? 'signup' : 'login';
+        if (window.AuthStage && !options.preserveSplash) {
+            window.AuthStage.morphTo(targetState, { instant: true });
+        }
+
         const usernameInput = document.getElementById('auth-username');
         if (usernameInput && !usernameInput.value.trim()) {
             usernameInput.value = getRememberedAuthUsername();
         }
-        // 🔒 每次打开弹窗都重置密码框：清空残留输入并恢复为掩码显示
-        const passwordInput = document.getElementById('auth-password');
-        if (passwordInput) {
-            passwordInput.value = '';
-            passwordInput.type = 'password';
-            const toggleBtn = passwordInput.parentElement ? passwordInput.parentElement.querySelector('button') : null;
-            if (toggleBtn) {
-                toggleBtn.textContent = window.i18n
-                    ? window.i18n.t('auth.show_password')
-                    : '显示';
-            }
+        resetPasswordInputElement('auth-password');
+        resetPasswordInputElement('auth-confirm-password');
+
+        if (!options.preserveSplash) {
+            requestAnimationFrame(() => {
+                if (usernameInput) usernameInput.focus();
+            });
         }
-        requestAnimationFrame(() => {
-            if (usernameInput) usernameInput.focus();
-        });
     }
 }
 
 function tryCloseAuthModal() {
-    // 🔐 强制登录模式：未登录不可关闭（点击遮罩/❌ 均无效，必须登录或注册）
-    if (authEnabled && !currentUser) return;
+    // 🔐 强制登录模式：未登录且未选游客时，点击背景/关闭键不可关闭
+    if (authEnabled && !currentUser && !isGuestMode) return;
     closeAuthModal();
 }
 
@@ -132,65 +164,57 @@ function tryCloseAuthModal() {
 function enterGuestMode() {
     isGuestMode = true;
     closeAuthModal();
+    updateAuthUI();
     const msg = window.i18n ? window.i18n.t('auth.guest_mode_enabled') : '已进入游客模式，数据不会保存（刷新即清空）';
     showToast(msg);
 }
 
 function closeAuthModal() {
-    document.getElementById('auth-modal').style.display = 'none';
+    const modal = document.getElementById('auth-modal');
+    if (!modal) return;
+    modal.classList.remove('is-open', 'is-fading-out');
+    modal.style.display = 'none';
+    document.documentElement.style.overflow = '';
     document.body.style.overflow = '';
 }
 
 function switchAuthTab(mode) {
-    authMode = mode;
-    const loginTab = document.getElementById('auth-tab-login');
-    const registerTab = document.getElementById('auth-tab-register');
-    const submitBtn = document.getElementById('auth-submit-btn');
-    const passwordInput = document.getElementById('auth-password');
-    const forgotButton = document.getElementById('auth-forgot-btn');
-    // 使用 CSS 变量而非硬编码色值，保证深色模式一致
-    const activeBg = 'var(--card-bg)';
-    const activeShadow = 'var(--shadow-sm)';
-    const activeColor = 'var(--text-primary)';
-    const idleBg = 'transparent';
-    const idleColor = 'var(--text-secondary)';
-    if (mode === 'login') {
-        loginTab.style.background = activeBg;
-        loginTab.style.boxShadow = activeShadow;
-        loginTab.style.color = activeColor;
-        registerTab.style.background = idleBg;
-        registerTab.style.boxShadow = 'none';
-        registerTab.style.color = idleColor;
-        submitBtn.textContent = window.i18n ? window.i18n.t('auth.login_button') : '🔑 登录';
-        if (passwordInput) passwordInput.autocomplete = 'current-password';
-        if (forgotButton) forgotButton.style.display = 'block';
-    } else {
-        registerTab.style.background = activeBg;
-        registerTab.style.boxShadow = activeShadow;
-        registerTab.style.color = activeColor;
-        loginTab.style.background = idleBg;
-        loginTab.style.boxShadow = 'none';
-        loginTab.style.color = idleColor;
-        submitBtn.textContent = window.i18n ? window.i18n.t('auth.register_button') : '✨ 创建账号';
-        if (passwordInput) passwordInput.autocomplete = 'new-password';
-        if (forgotButton) forgotButton.style.display = 'none';
+    const isSignup = mode === 'register' || mode === 'signup';
+    authMode = isSignup ? 'register' : 'login';
+    if (window.AuthStage) {
+        window.AuthStage.morphTo(isSignup ? 'signup' : 'login');
     }
-    document.getElementById('auth-error').textContent = '';
+    const errEl = document.getElementById('auth-error');
+    if (errEl) errEl.textContent = '';
 }
 
 async function submitAuth() {
     const username = document.getElementById('auth-username').value.trim();
     const password = document.getElementById('auth-password').value;
+    const confirmInput = document.getElementById('auth-confirm-password');
+    const confirmPassword = confirmInput ? confirmInput.value : '';
     const errorEl = document.getElementById('auth-error');
     const submitBtn = document.getElementById('auth-submit-btn');
+    const submitLabel = document.getElementById('auth-submit-label');
 
     if (!username || !password) {
         errorEl.textContent = window.i18n ? window.i18n.t('auth.error_empty') : '请输入用户名和密码';
         return;
     }
 
+    // 注册态：纯前端确认密码一致性校验（零后端改动）
+    if (authMode === 'register' && confirmPassword !== password) {
+        errorEl.textContent = window.i18n
+            ? window.i18n.t('auth.error_password_mismatch')
+            : '两次输入的密码不一致';
+        if (confirmInput) confirmInput.focus();
+        return;
+    }
+
     submitBtn.disabled = true;
-    submitBtn.textContent = window.i18n ? window.i18n.t('auth.processing') : '⏳ 处理中...';
+    const processingText = window.i18n ? window.i18n.t('auth.processing') : '处理中...';
+    if (submitLabel) submitLabel.textContent = processingText;
+    else submitBtn.textContent = processingText;
 
     try {
         const response = await fetch(`/api/auth/${authMode}`, {
@@ -202,15 +226,15 @@ async function submitAuth() {
 
         if (result.success) {
             currentUser = result.user;
+            isGuestMode = false;
             rememberAuthUsername(currentUser && currentUser.username ? currentUser.username : username);
             updateAuthUI();
             const msg = authMode === 'login'
                 ? (window.i18n ? window.i18n.t('auth.login_success') : '✅ 登录成功，已加载您的云端数据')
                 : (window.i18n ? window.i18n.t('auth.register_success') : '🎉 注册成功，数据已开始云端同步！');
-            // 🔧 时序修复：先等该账号云端数据完全加载并刷新 UI，再关闭弹窗（避免弹窗关闭后闪现旧账号数据）
+            // 🔧 时序保障：先等该账号云端数据完全加载并刷新 UI，再关闭遮罩，最后顶部弹 Toast
             await loadData();
             tryCloseAuthModal();
-            // 弹窗关闭后再在页面顶部提示，避免成功消息被登录遮罩挡住。
             showToast(msg);
             if (result.recovery_code) showRecoveryCode(result.recovery_code);
         } else {
@@ -221,9 +245,11 @@ async function submitAuth() {
         errorEl.textContent = window.i18n ? window.i18n.t('auth.error_network') : '网络错误，请稍后重试';
     } finally {
         submitBtn.disabled = false;
-        submitBtn.textContent = authMode === 'login'
-            ? (window.i18n ? window.i18n.t('auth.login_button') : '登录')
-            : (window.i18n ? window.i18n.t('auth.register_button') : '创建账号');
+        const idleText = authMode === 'login'
+            ? (window.i18n ? window.i18n.t('auth.stage_log_in') : '登录')
+            : (window.i18n ? window.i18n.t('auth.stage_create_account') : '创建账号');
+        if (submitLabel) submitLabel.textContent = idleText;
+        else submitBtn.textContent = idleText;
     }
 }
 
@@ -239,7 +265,6 @@ async function handleLogout() {
     isGuestMode = true;   // 退出后回到游客模式（数据不持久化），而非强制重新登录
     updateAuthUI();
     showToast(window.i18n ? window.i18n.t('auth.logout_success') : '已退出登录');
-    // 🔧 时序修复：先等数据切换完成再处理弹窗（游客模式下 loadData 不会重开登录门）
     await loadData();
     closeAuthModal();
 }
@@ -249,23 +274,28 @@ function togglePasswordVisibility(inputId, button) {
     if (!input) return;
     const shouldShow = input.type === 'password';
     input.type = shouldShow ? 'text' : 'password';
-    button.textContent = window.i18n
+    const label = window.i18n
         ? window.i18n.t(shouldShow ? 'auth.hide_password' : 'auth.show_password')
-        : (shouldShow ? '隐藏' : '显示');
+        : (shouldShow ? '隐藏密码' : '显示密码');
+    if (button) {
+        button.innerHTML = shouldShow ? EYE_ON_SVG : EYE_OFF_SVG;
+        button.setAttribute('aria-label', label);
+        button.setAttribute('aria-pressed', String(shouldShow));
+        button.title = label;
+    }
 }
 
 // 🗑️ 注销账号：进入确认视图
 function openDeleteAccountView() {
     document.getElementById('auth-logged-view').style.display = 'none';
-    document.getElementById('auth-delete-view').style.display = 'block';
+    document.getElementById('auth-delete-view').style.display = 'flex';
     document.getElementById('auth-delete-error').textContent = '';
-    const pwInput = document.getElementById('auth-delete-password');
-    if (pwInput) pwInput.value = '';
+    resetPasswordInputElement('auth-delete-password');
 }
 
 function closeDeleteAccountView() {
     document.getElementById('auth-delete-view').style.display = 'none';
-    document.getElementById('auth-logged-view').style.display = 'block';
+    document.getElementById('auth-logged-view').style.display = 'flex';
 }
 
 async function submitDeleteAccount() {
@@ -277,7 +307,7 @@ async function submitDeleteAccount() {
         return;
     }
     confirmBtn.disabled = true;
-    confirmBtn.textContent = window.i18n ? window.i18n.t('auth.processing') : '⏳ 处理中...';
+    confirmBtn.textContent = window.i18n ? window.i18n.t('auth.processing') : '处理中...';
     try {
         const response = await fetch('/api/auth/delete', {
             method: 'POST',
@@ -307,15 +337,18 @@ async function submitDeleteAccount() {
 
 function openRecoveryView() {
     document.getElementById('auth-form-view').style.display = 'none';
-    document.getElementById('auth-recovery-view').style.display = 'block';
-    document.getElementById('recovery-username').value =
-        document.getElementById('auth-username').value.trim() || getRememberedAuthUsername();
+    document.getElementById('auth-recovery-view').style.display = 'flex';
+    const recUser = document.getElementById('recovery-username');
+    if (recUser) {
+        recUser.value = document.getElementById('auth-username').value.trim() || getRememberedAuthUsername();
+    }
     document.getElementById('recovery-error').textContent = '';
+    resetPasswordInputElement('recovery-new-password');
 }
 
 function closeRecoveryView() {
     document.getElementById('auth-recovery-view').style.display = 'none';
-    document.getElementById('auth-form-view').style.display = 'block';
+    document.getElementById('auth-form-view').style.display = 'flex';
     switchAuthTab('login');
 }
 
@@ -371,3 +404,5 @@ async function copyRecoveryCode() {
 function closeRecoveryCodeModal() {
     document.getElementById('recovery-code-modal').style.display = 'none';
 }
+
+window.syncAuthStageChrome = syncAuthStageChrome;

@@ -320,6 +320,10 @@ def image_recognize():
 
     if not image_base64:
         return jsonify({'success': False, 'error': '请上传图片'})
+    # 上传大小独立限制：base64 字符串约 14M 对应原图约 10MB，
+    # 防止绕过前端压缩的超大图撑爆内存（语音接口同理有 25MB 上限）。
+    if len(image_base64) > 14_000_000:
+        return jsonify({'success': False, 'error': '图片过大，请选择 10MB 以内的图片'}), 413
 
     try:
         import base64

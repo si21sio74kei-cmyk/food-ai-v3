@@ -112,6 +112,9 @@ document.addEventListener('DOMContentLoaded', async function() {
             // 🔑 关键修复：更新人群标签（因为包含HTML标签）
             updatePopulationLabels();
             updateShoppingProvinceLabels();
+            if (window.AuthStage) {
+                window.AuthStage.updateModeText(window.AuthStage.getState());
+            }
             //  关键修复：无论是否有语音识别文本，都重置语音状态
             resetVoiceInteractionUI();
         });
@@ -132,15 +135,16 @@ document.addEventListener('DOMContentLoaded', async function() {
         console.log(`📊 初始化计数器: ${initialCount}/3`);
     }, 100);
 
-    // 🔧 数据就绪后淡出启动遮罩（5 秒兜底，防止异常时卡在加载页）
-    const hideAppLoading = () => {
-        const el = document.getElementById('app-loading');
-        if (!el) return;
-        el.style.opacity = '0';
-        setTimeout(() => el.remove(), 480);
-    };
-    setTimeout(hideAppLoading, 350);
-    setTimeout(hideAppLoading, 5000);
+    // 🔧 数据就绪后通知三态启动舞台决定「平滑进入登录态」或「直接淡出进入主站」
+    const needAuthGate = Boolean(authEnabled && !currentUser && !isGuestMode);
+    if (window.AuthStage) {
+        window.AuthStage.notifyBootReady(needAuthGate);
+    }
+    const oldLoading = document.getElementById('app-loading');
+    if (oldLoading) {
+        oldLoading.style.opacity = '0';
+        setTimeout(() => oldLoading.remove(), 420);
+    }
 });
 
 // ==================== 通用错误处理 ====================
@@ -223,7 +227,7 @@ function setupEventListeners() {
     if (typeof refreshHomeVisualizations === 'function') refreshHomeVisualizations();
 
     // 👤 账号弹窗：回车提交
-    ['auth-username', 'auth-password'].forEach(id => {
+    ['auth-username', 'auth-password', 'auth-confirm-password'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.addEventListener('keydown', e => {
             if (e.key === 'Enter') submitAuth();
@@ -287,10 +291,19 @@ async function loadData() {
                 updateAuthUI();
             }
 
-            // 🔐 启动登录门：账号系统已启用且未登录 → 自动弹出登录/注册弹窗
+            // 🔐 启动登录门：账号系统已启用且未登录 → 交给三态舞台或弹出登录态
             // 但若用户已选择「游客模式」继续使用，则不再重复弹出
             if (authEnabled && !currentUser && !isGuestMode) {
-                openAuthModal();
+                const isBootSplash = window.AuthStage && window.AuthStage.getState() === 'splash';
+                if (!isBootSplash) {
+                    openAuthModal();
+                } else if (typeof syncAuthStageChrome === 'function') {
+                    syncAuthStageChrome();
+                    const usernameInput = document.getElementById('auth-username');
+                    if (usernameInput && !usernameInput.value.trim()) {
+                        usernameInput.value = getRememberedAuthUsername();
+                    }
+                }
                 if (result.session_expired) {
                     const errorEl = document.getElementById('auth-error');
                     if (errorEl) {
@@ -335,10 +348,16 @@ function updateUI() {
     const popRadio = document.querySelector(`input[name="population"][value="${appData.population_group}"]`);
     if (popRadio) popRadio.checked = true;
     
-    // 更新统计数据
-    document.getElementById('stat-waste').textContent = `${appData.waste_reduced || 0} g`;
-    document.getElementById('stat-water').textContent = `${appData.water_saved || 0} L`;
-    document.getElementById('stat-co2').textContent = `${appData.co2_reduced || 0} g`;
+    // 更新统计数据（丝滑滚动计数动效）
+    if (window.FGMotion && typeof window.FGMotion.animateCounter === 'function') {
+        window.FGMotion.animateCounter('stat-waste', appData.waste_reduced || 0, 'g');
+        window.FGMotion.animateCounter('stat-water', appData.water_saved || 0, 'L');
+        window.FGMotion.animateCounter('stat-co2', appData.co2_reduced || 0, 'g');
+    } else {
+        document.getElementById('stat-waste').textContent = `${appData.waste_reduced || 0} g`;
+        document.getElementById('stat-water').textContent = `${appData.water_saved || 0} L`;
+        document.getElementById('stat-co2').textContent = `${appData.co2_reduced || 0} g`;
+    }
     
     // 🔧 简化方案：按钮始终固定显示，无需额外恢复逻辑
             
@@ -381,7 +400,12 @@ function switchPage(pageName) {
         document.querySelectorAll('.tab-item')[tabIndex].classList.add('active');
         document.querySelectorAll('.tab-item')[tabIndex].setAttribute('aria-current', 'page');
     }
-    
+
+    // Apple 极简流光：切换 7 页氛围色温 + 液态导航滑动胶囊 + 方向感知几何切页
+    if (window.FGMotion && typeof window.FGMotion.animatePageTransition === 'function') {
+        window.FGMotion.animatePageTransition(pageName);
+    }
+
     // 滚动到顶部
     window.scrollTo({ top: 0, behavior: 'smooth' });
     
@@ -651,10 +675,16 @@ function updateImpactRealtime() {
             
             const result = await response.json();
             if (result.success && result.impact) {
-                // 只更新环保数据，不影响已生成的食谱内容
-                document.getElementById('impact-waste').textContent = `${result.impact.food_waste} g`;
-                document.getElementById('impact-water').textContent = `${result.impact.water} L`;
-                document.getElementById('impact-co2').textContent = `${result.impact.carbon} g`;
+                // 只更新环保数据，不影响已生成的食谱内容（使用滚动数字动效）
+                if (window.FGMotion && typeof window.FGMotion.animateCounter === 'function') {
+                    window.FGMotion.animateCounter('impact-waste', result.impact.food_waste, 'g');
+                    window.FGMotion.animateCounter('impact-water', result.impact.water, 'L');
+                    window.FGMotion.animateCounter('impact-co2', result.impact.carbon, 'g');
+                } else {
+                    document.getElementById('impact-waste').textContent = `${result.impact.food_waste} g`;
+                    document.getElementById('impact-water').textContent = `${result.impact.water} L`;
+                    document.getElementById('impact-co2').textContent = `${result.impact.carbon} g`;
+                }
             }
         } catch (error) {
             console.error('实时计算环保数据失败:', error);
@@ -732,8 +762,9 @@ async function generateRecipe() {
     const btnText = window.i18n ? window.i18n.t('recipe.generating') : '生成中...';
     btn.innerHTML = '<span class="loading"></span> ' + btnText;
 
-    // 提前显示结果区域，以便流式填充
+    // 提前显示结果区域，以便流式填充，并立即触发本地 FAO 环保量化计算
     document.getElementById('recipe-result').style.display = 'block';
+    updateImpactRealtime();
     const contentDiv = document.getElementById('recipe-content');
     const generatingMsg = window.i18n ? window.i18n.t('common.ai_generating') : 'AI is generating...';
     contentDiv.innerHTML = '<span class="loading"></span> ' + generatingMsg;
@@ -2188,8 +2219,11 @@ async function loadTodayIntakeTable() {
             html += '</tr></thead><tbody>';
                     
             displayRecords.forEach((record, index) => {
-                // 找到原始记录在总列表中的索引
-                const originalIndex = todayRecords.indexOf(record);
+                // 🆕 优先用记录 id 定位，避免「内容相同的两条记录永远命中第一条」和并发删改错位；
+                // 旧数据没有 id 时回退到今日列表索引（后端仍兼容纯数字）。
+                const legacyIndex = todayRecords.indexOf(record);
+                const recordKey = record.id ? String(record.id) : String(legacyIndex);
+                const originalIndex = recordKey;
                         
                 html += '<tr>';
                 html += `<td>${index + 1}</td>`;
@@ -2224,8 +2258,8 @@ async function loadTodayIntakeTable() {
                 
                 html += `<td class="intake-action-cell">`;
                 html += `<div class="intake-action-stack">`;
-                html += `<button class="intake-action-btn save" onclick="saveEditedRecord(${originalIndex})">${saveText}</button>`;
-                html += `<button class="intake-action-btn delete" onclick="deleteIntakeRecord(${originalIndex})">${deleteText}</button>`;
+                html += `<button class="intake-action-btn save" onclick="saveEditedRecord('${recordKey}')">${saveText}</button>`;
+                html += `<button class="intake-action-btn delete" onclick="deleteIntakeRecord('${recordKey}')">${deleteText}</button>`;
                 html += `</div>`;
                 html += `</td>`;
                 html += '</tr>';
@@ -2244,13 +2278,13 @@ async function loadTodayIntakeTable() {
 }
 
 // ==================== 删除摄入记录 ====================
-async function deleteIntakeRecord(index) {
+async function deleteIntakeRecord(identifier) {
     // 🌐 使用国际化文本
     const confirmText = window.i18n ? window.i18n.t('home.confirm_delete') : '确定要删除这条记录吗？';
     if (!confirm(confirmText)) return;
     
     try {
-        const response = await fetch(`/api/intake/delete/${index}`, {
+        const response = await fetch(`/api/intake/delete/${encodeURIComponent(identifier)}`, {
             method: 'DELETE'
         });
 
@@ -2272,19 +2306,19 @@ async function deleteIntakeRecord(index) {
 }
 
 // 🆕 新增：保存编辑后的摄入记录
-async function saveEditedRecord(index) {
+async function saveEditedRecord(identifier) {
     try {
         // 获取用户修改的值
-        const vegetables = parseInt(document.getElementById(`edit-veg-${index}`).value) || 0;
-        const fruits = parseInt(document.getElementById(`edit-fru-${index}`).value) || 0;
-        const meat = parseInt(document.getElementById(`edit-meat-${index}`).value) || 0;
-        const eggs = parseInt(document.getElementById(`edit-egg-${index}`).value) || 0;
-        const mealType = document.getElementById(`edit-meal-${index}`).value;
+        const vegetables = parseInt(document.getElementById(`edit-veg-${identifier}`).value) || 0;
+        const fruits = parseInt(document.getElementById(`edit-fru-${identifier}`).value) || 0;
+        const meat = parseInt(document.getElementById(`edit-meat-${identifier}`).value) || 0;
+        const eggs = parseInt(document.getElementById(`edit-egg-${identifier}`).value) || 0;
+        const mealType = document.getElementById(`edit-meal-${identifier}`).value;
         
-        console.log(`💾 保存编辑记录 ${index}:`, { vegetables, fruits, meat, eggs });
+        console.log(`💾 保存编辑记录 ${identifier}:`, { vegetables, fruits, meat, eggs });
         
         // 调用后端API更新记录
-        const response = await fetch(`/api/intake/update/${index}`, {
+        const response = await fetch(`/api/intake/update/${encodeURIComponent(identifier)}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ vegetables, fruits, meat, eggs, meal_type: mealType })
