@@ -3,14 +3,23 @@
 from __future__ import annotations
 
 import os
+import time
 
-from flask import Blueprint, jsonify, render_template, send_from_directory
+from flask import Blueprint, jsonify, render_template, request, send_from_directory
 
 from ..config import BASE_DIR, now_china, rt
 from ..security import sanitize_locale
-from ..storage import is_auth_enabled, is_db_configured, is_local_auth_enabled
+from ..storage import (
+    cleanup_inactive_accounts,
+    db_request,
+    is_auth_enabled,
+    is_db_configured,
+    is_local_auth_enabled,
+)
 
 bp = Blueprint('pages', __name__)
+_CLEANUP_INTERVAL_SECONDS = 12 * 3600
+_last_inactive_cleanup_ts = 0.0
 
 
 @bp.route('/')
@@ -50,12 +59,28 @@ def pwa_service_worker():
 
 @bp.route('/api/health', methods=['GET'])
 def health_check():
-    """系统健康检查接口（便于监控与 Vercel 探活）。"""
-    return jsonify({
+    """系统健康检查接口（便于监控与 Vercel / Supabase 保活探活）。"""
+    payload = {
         'status': 'ok',
         'service': 'FoodGuardian AI',
         'version': '3.1',
         'timestamp': now_china().isoformat(),
         'auth_enabled': is_auth_enabled(),
         'storage_backend': 'supabase' if is_db_configured() else ('sqlite' if is_local_auth_enabled() else 'memory'),
-    })
+    }
+    if request.args.get('ping_db') == '1' and is_db_configured():
+        global _last_inactive_cleanup_ts
+        rows = rt('db_request', db_request)(
+            'GET', 'users', params={'select': 'id', 'limit': '1'}
+        )
+        db_ok = rows is not None
+        payload['db_ok'] = db_ok
+        if not db_ok:
+            payload['status'] = 'degraded'
+            return jsonify(payload), 503
+        now_ts = time.time()
+        if (now_ts - _last_inactive_cleanup_ts) >= _CLEANUP_INTERVAL_SECONDS:
+            _last_inactive_cleanup_ts = now_ts
+            cleanup = cleanup_inactive_accounts(backend='supabase')
+            payload['inactive_accounts_cleaned'] = cleanup.get('deleted_count', 0)
+    return jsonify(payload)

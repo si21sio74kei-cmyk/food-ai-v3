@@ -9,11 +9,18 @@ CREATE TABLE IF NOT EXISTS users (
     username      TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
     recovery_hash TEXT,
+    is_developer  BOOLEAN NOT NULL DEFAULT FALSE,
+    last_login_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 兼容已经建好的旧 users 表。
 ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_developer BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
+CREATE INDEX IF NOT EXISTS idx_users_last_login_at
+    ON users(last_login_at);
 
 -- 2. 用户概览数据（昵称、环保统计、冰箱库存和采购偏好）。
 --    AI 聊天不入库，每餐摄入记录单独存入 intake_records。

@@ -20,10 +20,12 @@ from ..storage import (
     get_current_user,
     is_auth_enabled,
     is_db_configured,
+    is_developer_user,
     local_create_user,
     local_ensure_user_data_row,
     local_get_user_by_username,
     record_auth_failure,
+    touch_user_last_login,
     update_user_credentials,
 )
 
@@ -45,6 +47,8 @@ def auth_register():
 
     recovery_code = generate_recovery_code()
     recovery_hash = generate_password_hash(recovery_code)
+    dev_flag = is_developer_user(username)
+    now_iso = now_china().isoformat()
     user = None
     backend = None
 
@@ -57,7 +61,9 @@ def auth_register():
             created = rt('db_request', db_request)('POST', 'users',
                                  json_body=[{'username': username,
                                              'password_hash': generate_password_hash(password),
-                                             'recovery_hash': recovery_hash}],
+                                             'recovery_hash': recovery_hash,
+                                             'is_developer': dev_flag,
+                                             'last_login_at': now_iso}],
                                  extra_headers={'Prefer': 'return=representation'})
             if not created:
                 return jsonify({'success': False, 'error': '注册失败，请稍后重试'})
@@ -70,7 +76,7 @@ def auth_register():
         if existing_local:
             return jsonify({'success': False, 'error': '该用户名已被注册'})
         created_local = local_create_user(
-            username, generate_password_hash(password), recovery_hash
+            username, generate_password_hash(password), recovery_hash, is_developer=dev_flag
         )
         if created_local and created_local.get('error') == 'exists':
             return jsonify({'success': False, 'error': '该用户名已被注册'})
@@ -83,7 +89,8 @@ def auth_register():
     session['user_id'] = user['id']
     session['username'] = username
     session['auth_backend'] = backend
-    session['last_activity_at'] = now_china().isoformat()
+    session['is_developer'] = dev_flag
+    session['last_activity_at'] = now_iso
 
     if backend == 'local':
         saved_ok = local_ensure_user_data_row(user['id'], username)
@@ -109,7 +116,7 @@ def auth_register():
 
     clear_auth_failures(username)
     return jsonify({'success': True,
-                    'user': {'id': user['id'], 'username': username},
+                    'user': {'id': user['id'], 'username': username, 'is_developer': dev_flag},
                     'recovery_code': recovery_code})
 
 @bp.route('/api/auth/login', methods=['POST'])
@@ -134,21 +141,29 @@ def auth_login():
 
     user = None
     backend = None
+    supabase_failed = False
     if is_db_configured():
         rows = rt('db_request', db_request)('GET', 'users',
                           params={'username': f'eq.{username}',
-                                  'select': 'id,username,password_hash,recovery_hash'})
+                                  'select': 'id,username,password_hash,recovery_hash,is_developer,last_login_at'})
         if rows is not None:
             if rows:
                 user = rows[0]
                 backend = 'supabase'
         else:
+            supabase_failed = True
             log_warn('%s', '⚠️ [Auth] Supabase 不可用，登录自动切换到本地账号数据库')
     if user is None:
         user = local_get_user_by_username(username)
         backend = 'local' if user else None
 
     if not user:
+        if supabase_failed:
+            # 云端数据库休眠/不可达时不得误报「没有该账号」，也不应计入失败次数触发账号锁定
+            return jsonify({
+                'success': False,
+                'error': '数据库连接失败，云端数据库可能正在休眠或维护中，请稍后重试'
+            }), 503
         record_auth_failure(username)
         return jsonify({'success': False, 'error': '没有该账号，请先注册'})
 
@@ -163,6 +178,8 @@ def auth_login():
         return jsonify({'success': False, 'error': '密码错误，请重新输入'})
 
     clear_auth_failures(username)
+    dev_flag = is_developer_user(user)
+    touch_user_last_login(user['id'], backend, username=user['username'], is_developer=dev_flag)
     recovery_code = None
     if not user.get('recovery_hash'):
         recovery_code = generate_recovery_code()
@@ -174,12 +191,13 @@ def auth_login():
     session['user_id'] = user['id']
     session['username'] = user['username']
     session['auth_backend'] = backend
+    session['is_developer'] = dev_flag
     session['last_activity_at'] = now_china().isoformat()
     if not ensure_user_data_row(user['id'], user['username']):
         session.clear()
         return jsonify({'success': False, 'error': '数据库连接失败，请稍后重试'})
     result = {'success': True,
-              'user': {'id': user['id'], 'username': user['username']}}
+              'user': {'id': user['id'], 'username': user['username'], 'is_developer': dev_flag}}
     if recovery_code:
         result['recovery_code'] = recovery_code
     return jsonify(result)
@@ -205,16 +223,25 @@ def auth_recover():
         }), 429
 
     user, backend = None, None
+    supabase_failed = False
     if is_db_configured():
         rows = rt('db_request', db_request)('GET', 'users', params={
             'username': f'eq.{username}',
             'select': 'id,username,password_hash,recovery_hash'
         })
-        if rows:
-            user, backend = rows[0], 'supabase'
+        if rows is not None:
+            if rows:
+                user, backend = rows[0], 'supabase'
+        else:
+            supabase_failed = True
     if user is None:
         user = local_get_user_by_username(username)
         backend = 'local' if user else None
+    if not user and supabase_failed:
+        return jsonify({
+            'success': False,
+            'error': '数据库连接失败，云端数据库可能正在休眠或维护中，请稍后重试'
+        }), 503
     if not user or not user.get('recovery_hash') or not check_password_hash(
             user['recovery_hash'], recovery_code):
         record_auth_failure(username)

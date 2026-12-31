@@ -31,7 +31,7 @@
     "error_empty": "请输入用户名和密码",
     "error_network": "网络错误，请稍后重试",
     "error_db_not_configured": "服务器未配置数据库，暂不支持账号功能",
-    "error_db_down": "数据库连接失败，请稍后重试",
+    "error_db_down": "数据库连接失败（云端数据库可能正在休眠或维护），请稍后重试",
     "error_user_exists": "该用户名已被注册",
     "error_account_not_found": "没有该账号，请先注册",
     "error_password_wrong": "密码错误，请重新输入",

@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 from flask import g, jsonify, request, session
 
 from .config import AUTH_INACTIVITY_TIMEOUT, log_warn, now_china, rt
-from .storage import session_user_exists
+from .storage import is_developer_user, session_user_exists
 
 ALLOWED_LOCALES = frozenset({'zh-CN', 'en-US'})
 STATE_CHANGING_METHODS = frozenset({'POST', 'PUT', 'PATCH', 'DELETE'})
@@ -96,7 +96,8 @@ def expire_inactive_session():
     except (TypeError, ValueError):
         last_activity_time = None
 
-    if not last_activity_time or now - last_activity_time >= AUTH_INACTIVITY_TIMEOUT:
+    is_dev_session = bool(session.get('is_developer') or is_developer_user(session.get('username', '')))
+    if not is_dev_session and (not last_activity_time or now - last_activity_time >= AUTH_INACTIVITY_TIMEOUT):
         try:
             compact_fn = rt('compact_user_storage', compact_user_storage)
             is_db_fn = rt('is_db_configured', is_db_configured)

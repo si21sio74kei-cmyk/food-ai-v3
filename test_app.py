@@ -73,9 +73,21 @@ class TestFoodGuardianAI(unittest.TestCase):
         if os.path.exists(DATA_FILE):
             shutil.copy2(DATA_FILE, DATA_FILE_BAK)
             print(f'\n  已备份数据: {DATA_FILE_BAK}')
+        cls._orig_local_account_db = fga.LOCAL_ACCOUNT_DB
+        cls._orig_supabase_url = fga.SUPABASE_URL
+        cls._orig_supabase_key = fga.SUPABASE_KEY
+        cls._tmp_account_dir = tempfile.mkdtemp(prefix='fgai_test_accounts_')
+        fga.LOCAL_ACCOUNT_DB = os.path.join(cls._tmp_account_dir, 'accounts.db')
+        # 隔离云端 Supabase，避免自动化测试写入真实生产账号库
+        fga.SUPABASE_URL = ''
+        fga.SUPABASE_KEY = ''
 
     @classmethod
     def tearDownClass(cls):
+        fga.LOCAL_ACCOUNT_DB = cls._orig_local_account_db
+        fga.SUPABASE_URL = cls._orig_supabase_url
+        fga.SUPABASE_KEY = cls._orig_supabase_key
+        shutil.rmtree(cls._tmp_account_dir, ignore_errors=True)
         if os.path.exists(DATA_FILE_BAK):
             shutil.copy2(DATA_FILE_BAK, DATA_FILE)
             os.remove(DATA_FILE_BAK)
@@ -1244,6 +1256,15 @@ class FakeSupabaseDB:
                 if 'id' in params:
                     uid = params['id'][3:]
                     matches = [u for u in matches if u['id'] == uid]
+                if 'is_developer' in params:
+                    want_dev = params['is_developer'] == 'eq.true'
+                    matches = [u for u in matches if bool(u.get('is_developer')) is want_dev]
+                if 'last_login_at' in params and params['last_login_at'].startswith('lt.'):
+                    cutoff = params['last_login_at'][3:]
+                    matches = [
+                        u for u in matches
+                        if (u.get('last_login_at') or u.get('created_at') or '') < cutoff
+                    ]
                 return [dict(u) for u in matches]
             if method == 'POST':
                 row = dict(json_body[0])
@@ -1639,6 +1660,128 @@ class TestAuthSystem(unittest.TestCase):
                                 json={'username': 'ghost', 'password': 'whatever'})
         self.assertFalse(resp.get_json()['success'])
         self.assertIn('没有该账号', resp.get_json()['error'])
+
+    def test_login_returns_503_and_does_not_lock_when_supabase_unreachable(self):
+        """Supabase 休眠/不可达时 → 返回 503 数据库连接失败，不得误报「没有该账号」或触发 429 锁定"""
+        with patch.dict(os.environ, {'VERCEL': '1'}), \
+             patch.object(fga, 'db_request', return_value=None):
+            for _ in range(6):
+                resp = self.client.post(
+                    '/api/auth/login',
+                    json={'username': 'SHIZHAOQI', 'password': 'anypassword'},
+                )
+                self.assertEqual(resp.status_code, 503)
+                body = resp.get_json()
+                self.assertFalse(body['success'])
+                self.assertIn('数据库连接失败', body['error'])
+                self.assertNotIn('没有该账号', body['error'])
+
+    def test_recover_returns_503_when_supabase_unreachable(self):
+        """Supabase 不可达时 → 恢复密码返回 503，不误报恢复码错误"""
+        with patch.dict(os.environ, {'VERCEL': '1'}), \
+             patch.object(fga, 'db_request', return_value=None):
+            resp = self.client.post(
+                '/api/auth/recover',
+                json={'username': 'SHIZHAOQI', 'recovery_code': 'AAAA-BBBB-CCCC', 'new_password': 'newpassword123'},
+            )
+            self.assertEqual(resp.status_code, 503)
+            self.assertIn('数据库连接失败', resp.get_json()['error'])
+
+    def test_health_ping_db_probes_supabase_without_leaking_users(self):
+        """/api/health?ping_db=1 → 探测 Supabase 连通性且不泄漏用户 ID"""
+        with patch('fgai.routes.pages._last_inactive_cleanup_ts', 0.0), \
+             patch.object(fga, 'db_request', return_value=[]) as mock_db:
+            resp = self.client.get('/api/health?ping_db=1')
+            self.assertEqual(resp.status_code, 200)
+            body = resp.get_json()
+            self.assertTrue(body['db_ok'])
+            self.assertEqual(body.get('inactive_accounts_cleaned'), 0)
+            self.assertGreaterEqual(mock_db.call_count, 1)
+
+        with patch.object(fga, 'db_request', return_value=None):
+            resp = self.client.get('/api/health?ping_db=1')
+            self.assertEqual(resp.status_code, 503)
+            body = resp.get_json()
+            self.assertFalse(body['db_ok'])
+            self.assertEqual(body['status'], 'degraded')
+
+    def test_developer_account_is_permanent_and_exempt_from_session_expiry(self):
+        """开发者账号（SHIZHAOQI）→ 标记 is_developer=True，连续 30 天无活动会话不自动退出"""
+        resp = self.client.post('/api/auth/register', json={
+            'username': 'SHIZHAOQI', 'password': 'secret123'
+        })
+        body = resp.get_json()
+        self.assertTrue(body['success'])
+        self.assertTrue(body['user']['is_developer'])
+
+        with self.client.session_transaction() as sess:
+            sess['last_activity_at'] = (now_china() - fga.timedelta(days=30)).isoformat()
+
+        me = self.client.get('/api/auth/me').get_json()
+        self.assertIsNotNone(me['user'])
+        self.assertEqual(me['user']['username'], 'SHIZHAOQI')
+        self.assertTrue(me['user']['is_developer'])
+        self.assertFalse(me['session_expired'])
+
+    def test_cleanup_inactive_accounts_deletes_90_day_regular_users_and_keeps_developer(self):
+        """超 90 天未登录的普通账号自动删除，活跃普通账号与开发者账号永久保留（云端 + 本地 SQLite）"""
+        # 1. 云端模式验证
+        self.client.post('/api/auth/register', json={'username': 'SHIZHAOQI', 'password': 'secret123'})
+        c_old = fga.app.test_client()
+        c_old.post('/api/auth/register', json={'username': 'stale_user', 'password': 'secret123'})
+        c_old.post('/api/save_intake', json={'vegetables': 120, 'fruits': 60, 'meat': 40, 'eggs': 20})
+        c_fresh = fga.app.test_client()
+        c_fresh.post('/api/auth/register', json={'username': 'fresh_user', 'password': 'secret123'})
+
+        old_ts = (now_china() - fga.timedelta(days=120)).isoformat()
+        recent_ts = (now_china() - fga.timedelta(days=20)).isoformat()
+        for u in self.fake_db.users:
+            if u['username'] in ('SHIZHAOQI', 'stale_user'):
+                u['last_login_at'] = old_ts
+            else:
+                u['last_login_at'] = recent_ts
+
+        summary = fga.cleanup_inactive_accounts(days=90, backend='supabase')
+        self.assertEqual(summary['deleted_count'], 1)
+        remaining_names = {u['username'] for u in self.fake_db.users}
+        self.assertEqual(remaining_names, {'SHIZHAOQI', 'fresh_user'})
+        # 被清理普通账号的 user_data 与 intake_records 也应一并删除
+        remaining_ids = {u['id'] for u in self.fake_db.users}
+        self.assertTrue(set(self.fake_db.user_data.keys()).issubset(remaining_ids))
+        self.assertTrue(all(r['user_id'] in remaining_ids for r in self.fake_db.intake_records))
+
+        # 2. 本地 SQLite 模式验证
+        old_vercel = os.environ.pop('VERCEL', None)
+        old_local_db = fga.LOCAL_ACCOUNT_DB
+        try:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                fga.LOCAL_ACCOUNT_DB = os.path.join(tmpdir, 'local_cleanup.db')
+                dev = fga.local_create_user('SHIZHAOQI', fga.generate_password_hash('secret123'))
+                stale = fga.local_create_user('old_local', fga.generate_password_hash('secret123'))
+                active = fga.local_create_user('new_local', fga.generate_password_hash('secret123'))
+                fga.local_ensure_user_data_row(stale['id'], 'old_local')
+                conn = fga.local_db_connect()
+                conn.execute(
+                    'UPDATE users SET last_login_at = ? WHERE id IN (?, ?)',
+                    (old_ts, dev['id'], stale['id']),
+                )
+                conn.execute(
+                    'UPDATE users SET last_login_at = ? WHERE id = ?',
+                    (recent_ts, active['id']),
+                )
+                conn.commit()
+                conn.close()
+
+                local_summary = fga.cleanup_inactive_accounts(days=90, backend='local')
+                self.assertEqual(local_summary['deleted_count'], 1)
+                self.assertIsNotNone(fga.local_get_user_by_username('SHIZHAOQI'))
+                self.assertIsNotNone(fga.local_get_user_by_username('new_local'))
+                self.assertIsNone(fga.local_get_user_by_username('old_local'))
+                self.assertIsNone(fga.local_load_user_data(stale['id']))
+        finally:
+            fga.LOCAL_ACCOUNT_DB = old_local_db
+            if old_vercel is not None:
+                os.environ['VERCEL'] = old_vercel
 
     def test_auth_me_guest(self):
         """游客查询 → user 为 None"""

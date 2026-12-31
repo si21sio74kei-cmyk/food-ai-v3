@@ -46,6 +46,16 @@ AUTH_INACTIVITY_TIMEOUT = timedelta(days=3)
 AUTH_FAILURE_WINDOW = timedelta(minutes=15)
 AUTH_LOCK_DURATION = timedelta(minutes=15)
 AUTH_MAX_FAILURES = 5
+# 开发者永久账号白名单（逗号分隔用户名；绝不在源码中存储任何密码）
+DEVELOPER_ACCOUNTS = frozenset(
+    name.strip()
+    for name in os.getenv('DEVELOPER_ACCOUNTS', 'SHIZHAOQI').split(',')
+    if name.strip()
+)
+# 普通账号超过该天数未登录则自动清理账号及全部关联数据
+INACTIVE_ACCOUNT_CLEANUP_DAYS = max(
+    1, int(os.getenv('INACTIVE_ACCOUNT_CLEANUP_DAYS', '90') or '90')
+)
 _auth_failures: dict = {}
 _auth_failures_lock = threading.Lock()
 
@@ -177,9 +187,11 @@ __all__ = [
     'CHINA_TZ',
     'COLORS',
     'DATA_DIR',
+    'DEVELOPER_ACCOUNTS',
     'ENABLE_DETAILED_LOGS',
     'ENV_FACTORS',
     'HTTP_SESSION',
+    'INACTIVE_ACCOUNT_CLEANUP_DAYS',
     'LOCAL_ACCOUNT_DB',
     'MAX_APPETITE_FACTOR',
     'MAX_DINERS',

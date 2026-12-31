@@ -31,7 +31,7 @@
     "error_empty": "Please enter username and password",
     "error_network": "Network error, please try again later",
     "error_db_not_configured": "Database not configured on the server; account feature is unavailable",
-    "error_db_down": "Database connection failed, please try again later",
+    "error_db_down": "Database connection failed (cloud DB may be waking up or under maintenance), please try again later",
     "error_user_exists": "This username is already taken",
     "error_account_not_found": "No account found. Please sign up first",
     "error_password_wrong": "Incorrect password. Please try again",

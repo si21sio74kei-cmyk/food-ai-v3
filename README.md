@@ -7,7 +7,7 @@
 **让每一口都不被浪费 · 智能食谱 + 营养评估 + 环保量化**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.9+](https://img.shields.io/badge/Python-3.9+-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11+-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Framework-Flask-000000.svg?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![Zhipu AI](https://img.shields.io/badge/Model-GLM--4%20%7C%20GLM--4V%20%7C%20GLM--ASR-blueviolet.svg)](https://open.bigmodel.cn/)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/si21sio74kei-cmyk/food-ai-v3/pulls)
@@ -53,9 +53,9 @@
 
 * ⚡ **全链路流式响应 (SSE)**：食谱生成、营养分析、购物清单与 AI 聊天均采用 Server-Sent Events 流式传输，打字机般丝滑输出。
 
-* 🛡️ **双轨弹性数据架构与生产级安全**：支持本地 SQLite (WAL 模式) / JSON 与云端 Supabase PostgreSQL 同步，内置防暴破门禁、12 位一次性应急恢复码、CSP/安全响应头、同源 CSRF 拦截与全链路 XSS 防护。
+* 🛡️ **双轨弹性数据架构与生产级安全**：支持本地 SQLite (WAL 模式) / JSON 与云端 Supabase PostgreSQL 同步，内置防暴破门禁、12 位一次性应急恢复码、CSP/安全响应头、同源 CSRF 拦截与全链路 XSS 防护；支持**开发者账号永久有效**、**普通账号超 90 天未登录自动清理**及 Supabase 自动保活机制。
 
-* 📊 **零依赖交互式可视化与现代体验**：原生 SVG WHO 今日营养达标环与近 7 天摄入趋势图、环保等值换算、冰箱保质期临期预警与一键清库存做菜、AI 流式中断/复制/PNG 食谱卡片导出、深色森林暗黑模式与 PWA 支持。
+* 📊 **零依赖交互式可视化与 Apple 几何动效体验**：原生 SVG WHO 今日营养达标环与近 7 天摄入趋势图、环保等值换算、冰箱保质期临期预警与一键清库存做菜、7 大功能页专属流体色温光晕与液态滑动导航胶囊、三态一体化启动/登录/注册动效、4 个隐藏交互彩蛋、深色森林暗黑模式与 PWA 支持。
 
 ## 🧭 核心功能全景
 
@@ -134,7 +134,7 @@
 
 ### 技术栈清单
 
-* **后端开发**：Python 3.9+ / Flask 框架
+* **后端开发**：Python 3.11+ / Flask 框架（`fgai/` 12 模块化包结构，支持现代 Vercel Fluid Compute 部署）
 
 * **大模型生态**：智谱 AI 开放平台开放大模型
 
@@ -164,7 +164,7 @@
 
   * IP + 账号粒度暴力破解拦截器（15 分钟内超 5 次错误锁定 15 分钟）
 
-  * 3 天滑动会话注销策略与历史记录滚动窗口剪裁（数据仅保留近 7 天）
+  * 普通账号支持 3 天滑动会话注销、90 天未登录自动清理与近 7 天饮食记录滚动裁剪；开发者账号永久有效免除超时登出与自动清理
 
 ## 🚀 快速上手
 
@@ -253,6 +253,8 @@ python food_guardian_ai_2.py
 | `SUPABASE_KEY` | 否 | 空 | Supabase `service_role` 或专用后端密钥 | 
 | `LOCAL_ACCOUNT_DB` | 否 | `fgai_accounts.db` | 本地 SQLite 账号库的文件路径 | 
 | `ENABLE_LOCAL_ACCOUNTS` | 否 | `1` | 是否启用本地账号数据库兜底 | 
+| `DEVELOPER_ACCOUNTS` | 否 | `SHIZHAOQI` | 开发者永久账号用户名白名单（逗号分隔，仅填用户名；免除 3 天闲置登出与 90 天自动清理） | 
+| `INACTIVE_ACCOUNT_CLEANUP_DAYS` | 否 | `90` | 普通账号连续未登录自动删除天数阈值（超时自动清理账号、概览数据与摄入记录） | 
 
 ## 📡 API 路由总览
 
@@ -260,11 +262,13 @@ python food_guardian_ai_2.py
 
 | 路径 | 方法 | 功能说明 | 
 | ----- | ----- | ----- | 
-| `/api/auth/register` | `POST` | 注册新用户（自动签发 12 位一次性应急恢复码） | 
-| `/api/auth/login` | `POST` | 用户登录（支持防爆破锁定） | 
+| `/api/auth/register` | `POST` | 注册新用户（自动签发 12 位一次性应急恢复码，初始化 `last_login_at`） | 
+| `/api/auth/login` | `POST` | 用户登录（支持防爆破锁定、刷新最近登录时间；数据库异常返回 `503` 不误锁） | 
 | `/api/auth/recover` | `POST` | 基于恢复码直接重设密码 | 
 | `/api/auth/logout` | `POST` | 安全退出并清理会话 | 
-| `/api/auth/me` | `GET` | 查询当前会话状态及数据后端类型 | 
+| `/api/auth/delete` | `POST` | 二次密码确认注销账号并永久删除关联数据 | 
+| `/api/auth/me` | `GET` | 查询当前会话状态（含 `is_developer` 标识）及数据后端类型 | 
+| `/api/health` | `GET` | 服务健康检查；附带 `?ping_db=1` 时执行 Supabase 只读保活并按周期清理超 90 天不活跃普通账号 | 
 
 ### 2. 核心业务与流式接口
 
@@ -296,11 +300,17 @@ python food_guardian_ai_2.py
 
 2. **凭据安全**：密码均使用不可逆的 Salted Hash 算法加密保存。忘记密码时仅能通过注册时展示一次的恢复码重设。
 
-3. **数据生命周期管理**：
+3. **账号与数据生命周期管理**：
 
-   * 饮食摄入数据在后端采用 **滚动 7 天窗口策略**，第 8 天历史自动被物理删除，减少不必要的个人数据堆积。
+   * **开发者账号永久有效**：开发者账号（如 `SHIZHAOQI`，可通过数据库 `users.is_developer = TRUE` 及环境变量 `DEVELOPER_ACCOUNTS` 配置）享有永久豁免权——不触发 3 天无活动自动登出，也**绝不会被 90 天不活跃自动清理任务删除**（账号密码仅以加盐哈希存库，绝不写入源码或文档）。
 
-   * 对话记录仅在当前浏览器生命周期保留，不作持久化云端存储。
+   * **普通账号 90 天未登录自动清理**：系统自动追踪每个账号的最近登录时间（`last_login_at`）。普通账号连续超过 **90 天**（可通过 `INACTIVE_ACCOUNT_CLEANUP_DAYS` 配置）未登录时，系统将自动删除该账号及其全部关联数据（`users` / `user_data` / `intake_records`），释放存储空间并贯彻最小化留存原则。
+
+   * **饮食摄入 7 天滚动窗口**：每餐摄入记录采用滚动 7 天策略，第 8 天历史自动物理清理。
+
+   * **AI 对话 3 天记忆窗口**：已登录账号保留最近 3 天对话上下文，超期自动清理；游客模式数据仅驻留进程内存、刷新即清空。
+
+   * **云端数据库自动保活**：内置 GitHub Actions 定时任务（`.github/workflows/supabase-keepalive.yml`）每 3 天访问 `/api/health?ping_db=1`，防止 Supabase 免费版 7 天无请求自动休眠，并同步触发 90 天不活跃普通账号巡检清理。
 
 4. **频率限制与防护**：内置 IP + 账号维度的失败重试熔断器，全方位杜绝脚本化暴力猜测。
 

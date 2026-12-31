@@ -16,6 +16,9 @@ from .config import (
     AUTH_FAILURE_WINDOW,
     AUTH_LOCK_DURATION,
     AUTH_MAX_FAILURES,
+    CHINA_TZ,
+    DEVELOPER_ACCOUNTS,
+    INACTIVE_ACCOUNT_CLEANUP_DAYS,
     LOCAL_ACCOUNT_DB,
     SUPABASE_KEY,
     SUPABASE_URL,
@@ -26,6 +29,46 @@ from .config import (
     now_china,
     rt,
 )
+
+
+def get_developer_accounts() -> frozenset[str]:
+    """返回开发者永久账号用户名集合（支持运行期环境变量或测试覆盖）。"""
+    configured = rt('DEVELOPER_ACCOUNTS', DEVELOPER_ACCOUNTS)
+    if isinstance(configured, str):
+        return frozenset(name.strip() for name in configured.split(',') if name.strip())
+    return frozenset(str(name).strip() for name in (configured or ()) if str(name).strip())
+
+
+def is_developer_user(user_or_username) -> bool:
+    """判断给定用户字典或用户名是否属于永久有效的开发者账号。"""
+    if isinstance(user_or_username, dict):
+        if user_or_username.get('is_developer'):
+            return True
+        username = str(user_or_username.get('username') or '').strip()
+    else:
+        username = str(user_or_username or '').strip()
+    return bool(username and username in get_developer_accounts())
+
+
+def _parse_iso_dt(value):
+    """宽容解析 ISO8601 / PostgreSQL 时间戳，统一转换为带时区的 datetime。"""
+    if not value:
+        return None
+    raw = str(value).strip()
+    if not raw:
+        return None
+    raw = raw.replace(' ', 'T')
+    if raw.endswith('Z'):
+        raw = raw[:-1] + '+00:00'
+    elif raw.endswith('+00'):
+        raw = raw + ':00'
+    try:
+        dt = datetime.fromisoformat(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=CHINA_TZ)
+        return dt
+    except ValueError:
+        return None
 
 
 def is_db_configured() -> bool:
@@ -113,6 +156,15 @@ def local_db_connect():
     }
     if 'recovery_hash' not in user_columns:
         conn.execute('ALTER TABLE users ADD COLUMN recovery_hash TEXT')
+    if 'is_developer' not in user_columns:
+        conn.execute('ALTER TABLE users ADD COLUMN is_developer INTEGER NOT NULL DEFAULT 0')
+    if 'last_login_at' not in user_columns:
+        conn.execute('ALTER TABLE users ADD COLUMN last_login_at TEXT')
+        conn.execute('UPDATE users SET last_login_at = created_at WHERE last_login_at IS NULL')
+    conn.execute('''
+        CREATE INDEX IF NOT EXISTS idx_users_last_login_at
+        ON users(last_login_at)
+    ''')
     conn.execute('''
         CREATE TABLE IF NOT EXISTS intake_records (
             id TEXT PRIMARY KEY,
@@ -146,10 +198,15 @@ def local_get_user_by_username(username):
     try:
         conn = local_db_connect()
         row = conn.execute(
-            'SELECT id, username, password_hash, recovery_hash FROM users WHERE username = ?',
+            '''SELECT id, username, password_hash, recovery_hash, is_developer, last_login_at, created_at
+               FROM users WHERE username = ?''',
             (username,)
         ).fetchone()
-        return dict(row) if row else None
+        if not row:
+            return None
+        user = dict(row)
+        user['is_developer'] = bool(user.get('is_developer')) or is_developer_user(user.get('username', ''))
+        return user
     except Exception as e:
         log_warn('%s', f"⚠️ [LocalDB] 查询用户失败: {e}")
         return None
@@ -158,25 +215,29 @@ def local_get_user_by_username(username):
             conn.close()
 
 
-def local_create_user(username, password_hash, recovery_hash=None):
+def local_create_user(username, password_hash, recovery_hash=None, is_developer=False):
     """在本地 SQLite 账号库创建用户。"""
     if not is_local_auth_enabled():
         return None
+    dev_flag = bool(is_developer) or is_developer_user(username)
+    now_iso = now_china().isoformat()
     user = {
         'id': str(uuid.uuid4()),
         'username': username,
         'password_hash': password_hash,
-        'recovery_hash': recovery_hash
+        'recovery_hash': recovery_hash,
+        'is_developer': dev_flag,
+        'last_login_at': now_iso,
     }
     conn = None
     try:
         conn = local_db_connect()
         conn.execute(
             '''INSERT INTO users
-               (id, username, password_hash, recovery_hash, created_at)
-               VALUES (?, ?, ?, ?, ?)''',
+               (id, username, password_hash, recovery_hash, is_developer, last_login_at, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)''',
             (user['id'], user['username'], user['password_hash'],
-             user['recovery_hash'], now_china().isoformat())
+             user['recovery_hash'], 1 if dev_flag else 0, now_iso, now_iso)
         )
         conn.commit()
         return user
@@ -188,6 +249,127 @@ def local_create_user(username, password_hash, recovery_hash=None):
     finally:
         if conn:
             conn.close()
+
+
+def touch_user_last_login(user_id, backend, username='', is_developer=None):
+    """刷新账号最近登录时间，用于 90 天不活跃自动清理判断。"""
+    if not user_id:
+        return False
+    now_iso = now_china().isoformat()
+    dev_flag = bool(is_developer) if is_developer is not None else is_developer_user(username)
+    if backend == 'local':
+        if not is_local_auth_enabled():
+            return False
+        conn = None
+        try:
+            conn = local_db_connect()
+            if dev_flag:
+                conn.execute(
+                    'UPDATE users SET last_login_at = ?, is_developer = 1 WHERE id = ?',
+                    (now_iso, user_id),
+                )
+            else:
+                conn.execute(
+                    'UPDATE users SET last_login_at = ? WHERE id = ?',
+                    (now_iso, user_id),
+                )
+            conn.commit()
+            return True
+        except Exception as exc:
+            log_warn('%s', f'⚠️ [LocalDB] 更新最近登录时间失败: {exc}')
+            return False
+        finally:
+            if conn:
+                conn.close()
+    if is_db_configured():
+        payload = {'last_login_at': now_iso}
+        if dev_flag:
+            payload['is_developer'] = True
+        return _rt_db_request(
+            'PATCH', 'users', params={'id': f'eq.{user_id}'}, json_body=payload
+        ) is not None
+    return False
+
+
+def cleanup_inactive_accounts(days=None, backend=None):
+    """清理超过指定天数（默认 90 天）未登录的普通账号及其全部关联数据。
+
+    开发者账号（is_developer=True 或用户名在 DEVELOPER_ACCOUNTS 白名单内）永久豁免。
+    """
+    cleanup_days = max(1, int(days if days is not None else rt('INACTIVE_ACCOUNT_CLEANUP_DAYS', INACTIVE_ACCOUNT_CLEANUP_DAYS)))
+    cutoff = now_china() - timedelta(days=cleanup_days)
+    cutoff_iso = cutoff.isoformat()
+    dev_names = get_developer_accounts()
+    target_backend = backend or ('supabase' if is_db_configured() else 'local')
+    deleted_count = 0
+    skipped_developers = 0
+
+    if target_backend == 'local':
+        if not is_local_auth_enabled():
+            return {'deleted_count': 0, 'skipped_developers': 0, 'cutoff': cutoff_iso, 'backend': 'local'}
+        conn = None
+        try:
+            conn = local_db_connect()
+            rows = conn.execute(
+                'SELECT id, username, is_developer, last_login_at, created_at FROM users'
+            ).fetchall()
+            to_delete = []
+            for row in rows:
+                uname = row['username'] or ''
+                if bool(row['is_developer']) or uname in dev_names:
+                    skipped_developers += 1
+                    continue
+                last_dt = _parse_iso_dt(row['last_login_at']) or _parse_iso_dt(row['created_at'])
+                if last_dt and last_dt < cutoff:
+                    to_delete.append(row['id'])
+            for uid in to_delete:
+                conn.execute('DELETE FROM intake_records WHERE user_id = ?', (uid,))
+                conn.execute('DELETE FROM user_data WHERE user_id = ?', (uid,))
+                conn.execute('DELETE FROM users WHERE id = ?', (uid,))
+                deleted_count += 1
+            conn.commit()
+        except Exception as exc:
+            if conn:
+                conn.rollback()
+            log_warn('%s', f'⚠️ [LocalDB] 清理不活跃账号失败: {exc}')
+        finally:
+            if conn:
+                conn.close()
+        return {
+            'deleted_count': deleted_count,
+            'skipped_developers': skipped_developers,
+            'cutoff': cutoff_iso,
+            'backend': 'local',
+        }
+
+    if is_db_configured():
+        rows = _rt_db_request(
+            'GET',
+            'users',
+            params={
+                'select': 'id,username,is_developer,last_login_at,created_at',
+                'is_developer': 'eq.false',
+                'last_login_at': f'lt.{cutoff_iso}',
+            },
+        )
+        if rows is None:
+            return {'deleted_count': 0, 'skipped_developers': 0, 'cutoff': cutoff_iso, 'backend': 'supabase', 'error': True}
+        for row in rows:
+            uname = str(row.get('username') or '').strip()
+            if row.get('is_developer') or uname in dev_names:
+                skipped_developers += 1
+                continue
+            last_dt = _parse_iso_dt(row.get('last_login_at')) or _parse_iso_dt(row.get('created_at'))
+            if last_dt and last_dt >= cutoff:
+                continue
+            if delete_user(row['id'], 'supabase'):
+                deleted_count += 1
+    return {
+        'deleted_count': deleted_count,
+        'skipped_developers': skipped_developers,
+        'cutoff': cutoff_iso,
+        'backend': 'supabase',
+    }
 
 
 def local_load_user_data(user_id):
@@ -500,7 +682,12 @@ def get_current_user():
     user_id = session.get('user_id')
     if not user_id:
         return None
-    return {'id': user_id, 'username': session.get('username', '')}
+    username = session.get('username', '')
+    return {
+        'id': user_id,
+        'username': username,
+        'is_developer': bool(session.get('is_developer') or is_developer_user(username)),
+    }
 
 
 def get_current_auth_backend():
@@ -1010,6 +1197,7 @@ __all__ = [
     'auth_attempt_key',
     'build_initial_user_data',
     'build_supabase_headers',
+    'cleanup_inactive_accounts',
     'session_user_exists',
     'clear_auth_failures',
     'cloud_load_intake_records',
@@ -1023,10 +1211,12 @@ __all__ = [
     'get_auth_lock_remaining',
     'get_current_auth_backend',
     'get_current_user',
+    'get_developer_accounts',
     'infer_meal_type',
     'intake_date_bounds',
     'is_auth_enabled',
     'is_db_configured',
+    'is_developer_user',
     'is_local_auth_enabled',
     'load_data',
     'local_create_user',
@@ -1045,6 +1235,7 @@ __all__ = [
     'sanitize_chat_history',
     'save_data',
     'summarize_fridge_expiry',
+    'touch_user_last_login',
     'update_user_credentials',
     'validate_intake_values',
 ]

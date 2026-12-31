@@ -1,0 +1,19 @@
+name: Supabase Keepalive
+
+on:
+  schedule:
+    # Supabase 免费版连续 7 天无请求会自动休眠暂停；每 3 天探活一次防止账号库休眠
+    - cron: "0 4 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    name: 保活探活（防止 Supabase 7 天自动休眠）
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: 触发云端数据库只读探活
+        run: |
+          curl -fsS --retry 2 --retry-delay 5 --max-time 30 \
+            "https://food-ai-v3.vercel.app/api/health?ping_db=1"
