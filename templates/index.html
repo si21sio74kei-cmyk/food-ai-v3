@@ -29,33 +29,45 @@
     <script src="/static/js/motion-apple.js"></script>
 </head>
 <body class="senior-friendly" data-page="home">
-    <!-- 7 页专属流体氛围色温光晕层（Apple 极简流光，随切换页面平滑流动） -->
+    <!-- 7 页专属光学极光氛围层（Apple 精工光学风：弥散极光 + 建筑微点阵 + 纸感微肌理） -->
     <div id="fg-ambient-aura" class="fg-ambient-aura" aria-hidden="true">
-        <div class="fg-aura-orb fg-aura-orb--a"></div>
-        <div class="fg-aura-orb fg-aura-orb--b"></div>
+        <div class="fg-aurora-glow fg-aurora-glow--a"></div>
+        <div class="fg-aurora-glow fg-aurora-glow--b"></div>
+        <div class="fg-optical-grid"></div>
+        <div class="fg-optical-grain"></div>
+    </div>
+
+    <!-- 切页光学微光扫掠层（克制细光带，pointer-events:none 绝不阻断交互） -->
+    <div id="fg-page-curtain" class="fg-page-curtain" aria-hidden="true">
+        <div class="fg-curtain-ribbon"></div>
     </div>
 
     <!-- 顶部导航栏 -->
     <header class="top-bar" role="banner">
         <div class="logo">
-            <img src="/static/icons/brand-logo.svg" alt="" class="logo-brand-icon" width="28" height="28">
+            <img src="/static/icons/brand-logo.svg" alt="" class="logo-brand-icon" width="26" height="26">
             <span>FoodGuardian</span>
         </div>
         <div class="top-actions" role="toolbar" aria-label="快捷操作">
-            <button type="button" class="action-btn" id="pwa-install-btn" onclick="triggerPWAInstall()" data-i18n-title="common.install_app" title="安装应用" aria-label="安装应用" hidden>⬇</button>
+            <button type="button" class="action-btn" id="pwa-install-btn" onclick="triggerPWAInstall()" data-i18n-title="common.install_app" title="安装应用" aria-label="安装应用" hidden>
+                <svg class="fg-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 11.5 12 16l4.5-4.5"/><path d="M5 19.5h14"/></svg>
+            </button>
             <button type="button" class="action-btn" id="theme-switcher" onclick="toggleTheme()" title="切换深色模式" aria-label="切换深色模式" aria-pressed="false">
-                <span id="theme-switcher-icon" aria-hidden="true">☾</span>
+                <span id="theme-switcher-icon" class="fg-icon-slot" aria-hidden="true"><svg class="fg-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 14.4A8.4 8.4 0 1 1 9.6 3.8a6.6 6.6 0 0 0 10.6 10.6Z"/></svg></span>
             </button>
-            <!-- 🌐 语言切换按钮 -->
             <button type="button" class="action-btn" id="lang-switcher" onclick="toggleLanguage()" title="切换语言" aria-label="切换语言">
-                <span id="current-lang-flag">🇨🇳</span>
+                <span id="current-lang-flag" class="fg-lang-label">CN</span>
             </button>
-            <!-- 👤 账号按钮（登录后数据云端同步） -->
             <button type="button" class="action-btn" id="auth-btn" onclick="handleAuthButtonClick()" title="账号登录" aria-label="账号登录">
-                <span id="auth-icon">👤</span>
+                <span id="auth-icon" class="fg-icon-slot" aria-hidden="true"><svg class="fg-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 19.6a7.2 7.2 0 0 1 14.4 0"/></svg></span>
+                <span class="fg-auth-dot" aria-hidden="true"></span>
             </button>
-            <button type="button" class="action-btn" onclick="openImageRecognition()" data-i18n-title="camera.modal_title" title="拍照识菜" aria-label="拍照识菜">📸</button>
-            <button type="button" class="action-btn" onclick="switchPage('voice')" data-i18n-title="voice.title" title="语音交互" aria-label="语音交互">🎤</button>
+            <button type="button" class="action-btn" onclick="openImageRecognition()" data-i18n-title="camera.modal_title" title="拍照识菜" aria-label="拍照识菜">
+                <svg class="fg-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A2 2 0 0 1 6 6.5h2.2l1.2-2h5.2l1.2 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9Z"/><circle cx="12" cy="12.8" r="3.3"/></svg>
+            </button>
+            <button type="button" class="action-btn" onclick="switchPage('voice')" data-i18n-title="voice.title" title="语音交互" aria-label="语音交互">
+                <svg class="fg-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/></svg>
+            </button>
         </div>
     </header>
 
@@ -695,34 +707,34 @@
         </div>
     </div>
 
-    <!-- 底部TabBar -->
+    <!-- 底部TabBar（精工 1.6px 单色线性 SVG 图标，彻底告别卡通 Emoji） -->
     <nav class="tab-bar" aria-label="主要功能">
         <button type="button" class="tab-item active" onclick="switchPage('home')" aria-current="page">
-            <div class="tab-icon">🏠</div>
+            <div class="tab-icon" aria-hidden="true"><svg class="fg-ui-icon fg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.6 12 3.8l8.5 6.8"/><path d="M5.5 9.8V19a1.5 1.5 0 0 0 1.5 1.5h10a1.5 1.5 0 0 0 1.5-1.5V9.8"/><path d="M9.6 20.5v-5.2a1 1 0 0 1 1-1h2.8a1 1 0 0 1 1 1v5.2"/></svg></div>
             <div class="tab-label" data-i18n="nav.home">首页</div>
         </button>
         <button type="button" class="tab-item" onclick="switchPage('recipes')">
-            <div class="tab-icon">🍳</div>
+            <div class="tab-icon" aria-hidden="true"><svg class="fg-ui-icon fg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 13.5h15"/><path d="M6.2 13.5a5.8 5.8 0 0 1 11.6 0"/><path d="M12 5.6v2.1"/><path d="M3.5 16.8c1.1 2.2 3.4 3.4 8.5 3.4s7.4-1.2 8.5-3.4"/></svg></div>
             <div class="tab-label" data-i18n="nav.recipe">智能食谱</div>
         </button>
         <button type="button" class="tab-item" onclick="switchPage('nutrition')">
-            <div class="tab-icon">🥗</div>
+            <div class="tab-icon" aria-hidden="true"><svg class="fg-ui-icon fg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5c4.7 0 8.5-3.8 8.5-8.5S16.7 3.5 12 3.5"/><path d="M12 3.5a8.5 8.5 0 1 0 0 17"/><path d="M12 7.4a4.6 4.6 0 1 1-4.6 4.6"/><path d="M12 12V7.4"/></svg></div>
             <div class="tab-label" data-i18n="nav.nutrition">营养分析</div>
         </button>
         <button type="button" class="tab-item" onclick="switchPage('chat')">
-            <div class="tab-icon">🤖</div>
+            <div class="tab-icon" aria-hidden="true"><svg class="fg-ui-icon fg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 5.5h13a2 2 0 0 1 2 2v7.2a2 2 0 0 1-2 2H11l-4.2 3.3v-3.3H5.5a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2Z"/><circle cx="9.2" cy="11.1" r="0.8" fill="currentColor" stroke="none"/><circle cx="12" cy="11.1" r="0.8" fill="currentColor" stroke="none"/><circle cx="14.8" cy="11.1" r="0.8" fill="currentColor" stroke="none"/></svg></div>
             <div class="tab-label" data-i18n="nav.chat">AI助手</div>
         </button>
         <button type="button" class="tab-item" onclick="switchPage('voice')">
-            <div class="tab-icon">🎤</div>
+            <div class="tab-icon" aria-hidden="true"><svg class="fg-ui-icon fg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10v4"/><path d="M8.2 6.8v10.4"/><path d="M12 4.2v15.6"/><path d="M15.8 7.6v8.8"/><path d="M19.5 10.2v3.6"/></svg></div>
             <div class="tab-label" data-i18n="nav.voice">语音交互</div>
         </button>
         <button type="button" class="tab-item" onclick="switchPage('fridge')">
-            <div class="tab-icon">🧊</div>
+            <div class="tab-icon" aria-hidden="true"><svg class="fg-ui-icon fg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="3.5" width="13" height="17" rx="2.4"/><path d="M5.5 10.2h13"/><path d="M9 6.8v1.5"/><path d="M9 13.2v2.4"/></svg></div>
             <div class="tab-label" data-i18n="nav.fridge">智能冰箱</div>
         </button>
         <button type="button" class="tab-item" onclick="switchPage('shopping')">
-            <div class="tab-icon">🛒</div>
+            <div class="tab-icon" aria-hidden="true"><svg class="fg-ui-icon fg-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 8.2h11.6l1.1 10.1a2 2 0 0 1-2 2.2H7.1a2 2 0 0 1-2-2.2L6.2 8.2Z"/><path d="M9 8.2V6.8a3 3 0 0 1 6 0v1.4"/></svg></div>
             <div class="tab-label" data-i18n="nav.shopping">采购清单</div>
         </button>
     </nav>

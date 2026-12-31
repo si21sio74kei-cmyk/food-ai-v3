@@ -61,11 +61,11 @@ function updateAuthUI() {
     const icon = document.getElementById('auth-icon');
     const btn = document.getElementById('auth-btn');
     if (!icon || !btn) return;
-    if (currentUser) {
-        icon.textContent = '😊';
+    const isLogged = Boolean(currentUser);
+    btn.classList.toggle('is-authenticated', isLogged);
+    if (isLogged) {
         btn.title = currentUser.username;
     } else {
-        icon.textContent = '👤';
         btn.title = window.i18n
             ? window.i18n.t(isGuestMode ? 'auth.guest_mode_enabled' : 'auth.login_title')
             : (isGuestMode ? '游客模式 · 数据不会保存' : '账号登录');

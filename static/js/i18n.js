@@ -232,8 +232,8 @@ class I18nManager {
      */
     getLanguageFlag(lang) {
         const flags = {
-            'zh-CN': '🇨🇳',
-            'en-US': '🇺🇸'
+            'zh-CN': 'CN',
+            'en-US': 'EN'
         };
         return flags[lang] || '🌐';
     }

@@ -229,6 +229,8 @@ button {
 
 /* ============================ 4. 页面容器与分页 ============================ */
 .page-container {
+    position: relative;
+    z-index: 1;
     margin-top: 82px;
     padding: 0 24px 28px;
     max-width: 1120px;
@@ -238,7 +240,6 @@ button {
 
 .page {
     display: none;
-    animation: fadeInUp 0.28s ease-out;
 }
 
 .page.active {

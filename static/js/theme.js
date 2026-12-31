@@ -39,7 +39,9 @@
     if (!btn || !icon) return;
 
     const isDark = theme === 'dark';
-    icon.textContent = isDark ? '☀' : '☾';
+    icon.innerHTML = isDark
+      ? '<svg class="fg-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>'
+      : '<svg class="fg-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 14.4A8.4 8.4 0 1 1 9.6 3.8a6.6 6.6 0 0 0 10.6 10.6Z"/></svg>';
     const label = global.i18n
       ? global.i18n.t(isDark ? 'common.switch_to_light' : 'common.switch_to_dark')
       : (isDark ? '切换浅色模式' : '切换深色模式');

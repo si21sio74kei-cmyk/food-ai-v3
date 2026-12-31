@@ -1,142 +1,350 @@
 /* ==========================================================================
-   FoodGuardian AI · Apple Geometric Aesthetics, 7-Page Fluid Aura & Easter Eggs
-   Pure CSS Variables + GPU-Composited Transform/Opacity Motion (Zero Deps)
+   FoodGuardian AI · Apple Precision Optical Aesthetic & 7-Page Aurora Motion
+   Monoline 1.6px SVG icons · Specular hairline borders · Optical dot grid
+   Ultra-subtle grain · Restrained damped transitions · 4 hidden Easter eggs
    ========================================================================== */
 
-/* ========================= 1. 7 大功能页专属氛围色温变量 ========================= */
+/* ========================= 1. 7 大功能页低饱和高级色温令牌 ========================= */
 :root {
     --fg-motion-ease:        cubic-bezier(0.22, 1, 0.36, 1);
-    --fg-aura-primary:       rgba(42, 155, 104, 0.16);
-    --fg-aura-secondary:     rgba(242, 165, 72, 0.14);
-    --fg-aura-accent:        #2A7B56;
-    --fg-aura-orb-a-pos:     translate3d(-4%, -6%, 0) scale(1);
-    --fg-aura-orb-b-pos:     translate3d(6%, 2%, 0) scale(1);
+    --fg-motion-exit:        cubic-bezier(0.4, 0, 1, 1);
+
+    --fg-aura-accent:        #246B4C;
+    --fg-aura-accent-2:      #C27C3A;
+    --fg-aura-a:             rgba(38, 128, 88, 0.14);
+    --fg-aura-b:             rgba(198, 138, 72, 0.11);
+    --fg-aura-pos-a:         translate3d(-6%, -12%, 0) scale(1);
+    --fg-aura-pos-b:         translate3d(10%, -4%, 0) scale(1);
 }
 
 body[data-page="home"] {
-    --fg-aura-primary:       rgba(42, 155, 104, 0.16);
-    --fg-aura-secondary:     rgba(242, 165, 72, 0.14);
-    --fg-aura-accent:        #2A7B56;
-    --fg-aura-orb-a-pos:     translate3d(-4%, -6%, 0) scale(1);
-    --fg-aura-orb-b-pos:     translate3d(6%, 2%, 0) scale(1);
+    --fg-aura-accent: #246B4C;
+    --fg-aura-accent-2: #C27C3A;
+    --fg-aura-a: rgba(38, 128, 88, 0.14);
+    --fg-aura-b: rgba(198, 138, 72, 0.11);
+    --fg-aura-pos-a: translate3d(-6%, -12%, 0) scale(1);
+    --fg-aura-pos-b: translate3d(10%, -4%, 0) scale(1);
 }
 
 body[data-page="recipes"] {
-    --fg-aura-primary:       rgba(235, 138, 62, 0.17);
-    --fg-aura-secondary:     rgba(52, 162, 108, 0.14);
-    --fg-aura-accent:        #C96D24;
-    --fg-aura-orb-a-pos:     translate3d(4%, -4%, 0) scale(1.06);
-    --fg-aura-orb-b-pos:     translate3d(-5%, 6%, 0) scale(0.96);
+    --fg-aura-accent: #B35E24;
+    --fg-aura-accent-2: #2E7A56;
+    --fg-aura-a: rgba(204, 114, 52, 0.14);
+    --fg-aura-b: rgba(56, 132, 92, 0.10);
+    --fg-aura-pos-a: translate3d(6%, -10%, 0) scale(1.06);
+    --fg-aura-pos-b: translate3d(-8%, 4%, 0) scale(0.96);
 }
 
 body[data-page="nutrition"] {
-    --fg-aura-primary:       rgba(46, 168, 128, 0.16);
-    --fg-aura-secondary:     rgba(78, 164, 224, 0.15);
-    --fg-aura-accent:        #1F7D6A;
-    --fg-aura-orb-a-pos:     translate3d(-2%, -8%, 0) scale(1.04);
-    --fg-aura-orb-b-pos:     translate3d(8%, -2%, 0) scale(1.05);
+    --fg-aura-accent: #1B7264;
+    --fg-aura-accent-2: #2E75AD;
+    --fg-aura-a: rgba(32, 132, 112, 0.14);
+    --fg-aura-b: rgba(62, 136, 198, 0.12);
+    --fg-aura-pos-a: translate3d(-2%, -14%, 0) scale(1.04);
+    --fg-aura-pos-b: translate3d(12%, -6%, 0) scale(1.04);
 }
 
 body[data-page="chat"] {
-    --fg-aura-primary:       rgba(48, 152, 184, 0.16);
-    --fg-aura-secondary:     rgba(88, 198, 152, 0.14);
-    --fg-aura-accent:        #247996;
-    --fg-aura-orb-a-pos:     translate3d(6%, -7%, 0) scale(1.05);
-    --fg-aura-orb-b-pos:     translate3d(-4%, 4%, 0) scale(1.02);
+    --fg-aura-accent: #1E6A8A;
+    --fg-aura-accent-2: #2E8F72;
+    --fg-aura-a: rgba(36, 122, 160, 0.14);
+    --fg-aura-b: rgba(58, 158, 124, 0.10);
+    --fg-aura-pos-a: translate3d(8%, -12%, 0) scale(1.04);
+    --fg-aura-pos-b: translate3d(-6%, 2%, 0) scale(1.02);
 }
 
 body[data-page="voice"] {
-    --fg-aura-primary:       rgba(44, 132, 146, 0.16);
-    --fg-aura-secondary:     rgba(240, 158, 76, 0.15);
-    --fg-aura-accent:        #286E7A;
-    --fg-aura-orb-a-pos:     translate3d(-6%, -3%, 0) scale(1.07);
-    --fg-aura-orb-b-pos:     translate3d(4%, 8%, 0) scale(0.98);
+    --fg-aura-accent: #225E6B;
+    --fg-aura-accent-2: #B87232;
+    --fg-aura-a: rgba(36, 104, 122, 0.15);
+    --fg-aura-b: rgba(204, 134, 62, 0.11);
+    --fg-aura-pos-a: translate3d(-8%, -8%, 0) scale(1.06);
+    --fg-aura-pos-b: translate3d(6%, 6%, 0) scale(0.98);
 }
 
 body[data-page="fridge"] {
-    --fg-aura-primary:       rgba(68, 182, 174, 0.17);
-    --fg-aura-secondary:     rgba(116, 184, 232, 0.14);
-    --fg-aura-accent:        #23827C;
-    --fg-aura-orb-a-pos:     translate3d(3%, -9%, 0) scale(1.03);
-    --fg-aura-orb-b-pos:     translate3d(-6%, 2%, 0) scale(1.06);
+    --fg-aura-accent: #1E7470;
+    --fg-aura-accent-2: #3A7EB5;
+    --fg-aura-a: rgba(38, 138, 132, 0.14);
+    --fg-aura-b: rgba(78, 150, 208, 0.12);
+    --fg-aura-pos-a: translate3d(4%, -16%, 0) scale(1.03);
+    --fg-aura-pos-b: translate3d(-8%, 0%, 0) scale(1.05);
 }
 
 body[data-page="shopping"] {
-    --fg-aura-primary:       rgba(238, 166, 68, 0.17);
-    --fg-aura-secondary:     rgba(64, 172, 114, 0.14);
-    --fg-aura-accent:        #BA741C;
-    --fg-aura-orb-a-pos:     translate3d(-5%, -5%, 0) scale(1.05);
-    --fg-aura-orb-b-pos:     translate3d(5%, 5%, 0) scale(1.03);
+    --fg-aura-accent: #A6651A;
+    --fg-aura-accent-2: #2B7850;
+    --fg-aura-a: rgba(196, 128, 38, 0.14);
+    --fg-aura-b: rgba(54, 136, 92, 0.11);
+    --fg-aura-pos-a: translate3d(-6%, -10%, 0) scale(1.05);
+    --fg-aura-pos-b: translate3d(8%, 2%, 0) scale(1.02);
 }
 
-/* 深色模式下降低光晕亮度、提升通透深邃感 */
-[data-theme="dark"] body[data-page] {
-    --fg-aura-primary:       rgba(92, 206, 148, 0.11);
-    --fg-aura-secondary:     rgba(242, 166, 84, 0.09);
-}
+[data-theme="dark"] body[data-page="home"]      { --fg-aura-accent: #52C68D; --fg-aura-accent-2: #E6A454; --fg-aura-a: rgba(68, 186, 126, 0.14); --fg-aura-b: rgba(224, 156, 72, 0.10); }
+[data-theme="dark"] body[data-page="recipes"]   { --fg-aura-accent: #E89652; --fg-aura-accent-2: #58BF8A; --fg-aura-a: rgba(226, 138, 62, 0.14); --fg-aura-b: rgba(76, 180, 124, 0.09); }
+[data-theme="dark"] body[data-page="nutrition"] { --fg-aura-accent: #4AC2A6; --fg-aura-accent-2: #66AEE6; --fg-aura-a: rgba(56, 184, 154, 0.14); --fg-aura-b: rgba(88, 162, 224, 0.11); }
+[data-theme="dark"] body[data-page="chat"]      { --fg-aura-accent: #56B0D6; --fg-aura-accent-2: #60CCA4; --fg-aura-a: rgba(66, 162, 206, 0.14); --fg-aura-b: rgba(76, 192, 148, 0.10); }
+[data-theme="dark"] body[data-page="voice"]     { --fg-aura-accent: #58B0BE; --fg-aura-accent-2: #E6A058; --fg-aura-a: rgba(68, 164, 180, 0.14); --fg-aura-b: rgba(224, 150, 74, 0.10); }
+[data-theme="dark"] body[data-page="fridge"]    { --fg-aura-accent: #54C6BE; --fg-aura-accent-2: #76B8EC; --fg-aura-a: rgba(66, 188, 178, 0.14); --fg-aura-b: rgba(98, 172, 228, 0.11); }
+[data-theme="dark"] body[data-page="shopping"]  { --fg-aura-accent: #E6AA4E; --fg-aura-accent-2: #58BE88; --fg-aura-a: rgba(224, 162, 66, 0.14); --fg-aura-b: rgba(76, 180, 124, 0.10); }
 
-[data-theme="dark"] body[data-page="recipes"]   { --fg-aura-primary: rgba(240, 150, 74, 0.12); --fg-aura-secondary: rgba(88, 196, 138, 0.09); }
-[data-theme="dark"] body[data-page="nutrition"] { --fg-aura-primary: rgba(74, 198, 156, 0.12); --fg-aura-secondary: rgba(102, 178, 236, 0.10); }
-[data-theme="dark"] body[data-page="chat"]      { --fg-aura-primary: rgba(78, 174, 210, 0.12); --fg-aura-secondary: rgba(104, 210, 164, 0.09); }
-[data-theme="dark"] body[data-page="voice"]     { --fg-aura-primary: rgba(76, 164, 180, 0.12); --fg-aura-secondary: rgba(242, 168, 86, 0.10); }
-[data-theme="dark"] body[data-page="fridge"]    { --fg-aura-primary: rgba(86, 202, 192, 0.12); --fg-aura-secondary: rgba(124, 188, 236, 0.10); }
-[data-theme="dark"] body[data-page="shopping"]  { --fg-aura-primary: rgba(242, 176, 84, 0.12); --fg-aura-secondary: rgba(88, 196, 138, 0.09); }
-
-/* ========================= 2. 顶部流体色温氛围层 ========================= */
+/* ========================= 2. 光学极光氛围 + 建筑微点阵 + 纸感噪点 ========================= */
 .fg-ambient-aura {
     position: fixed;
-    inset: 0;
-    z-index: -1;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: min(440px, 52vh);
+    z-index: 0;
     pointer-events: none;
     overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.85) 42%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.85) 42%, transparent 100%);
 }
 
-.fg-aura-orb {
+.fg-aurora-glow {
     position: absolute;
     border-radius: 50%;
-    filter: blur(64px);
-    will-change: transform, background;
-    transition:
-        background 620ms var(--fg-motion-ease),
-        transform 720ms var(--fg-motion-ease),
-        opacity 480ms var(--fg-motion-ease);
+    filter: blur(76px);
+    transition: transform 640ms var(--fg-motion-ease), background-color 520ms var(--fg-motion-ease), opacity 420ms ease;
+    opacity: 0.95;
 }
 
-.fg-aura-orb--a {
-    top: -120px;
-    left: -80px;
-    width: min(680px, 85vw);
+.fg-aurora-glow--a {
+    top: -180px;
+    left: -6%;
+    width: min(760px, 82vw);
     height: 360px;
-    background: radial-gradient(circle at 45% 45%, var(--fg-aura-primary) 0%, transparent 72%);
-    transform: var(--fg-aura-orb-a-pos);
+    background: var(--fg-aura-a);
+    transform: var(--fg-aura-pos-a);
 }
 
-.fg-aura-orb--b {
-    top: -60px;
-    right: -100px;
-    width: min(620px, 78vw);
-    height: 340px;
-    background: radial-gradient(circle at 55% 45%, var(--fg-aura-secondary) 0%, transparent 72%);
-    transform: var(--fg-aura-orb-b-pos);
+.fg-aurora-glow--b {
+    top: -150px;
+    right: -8%;
+    width: min(640px, 74vw);
+    height: 320px;
+    background: var(--fg-aura-b);
+    transform: var(--fg-aura-pos-b);
 }
 
-/* 顶栏底部 2px 极细腻页面氛围色丝带 */
+/* 建筑级超细点阵纹理（仅在顶部区域淡淡浮现，营造精工仪器感） */
+.fg-optical-grid {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(circle, rgba(22, 33, 26, 0.085) 1px, transparent 1px);
+    background-size: 24px 24px;
+    -webkit-mask-image: radial-gradient(ellipse 78% 72% at 50% 0%, #000 0%, transparent 100%);
+    mask-image: radial-gradient(ellipse 78% 72% at 50% 0%, #000 0%, transparent 100%);
+}
+
+[data-theme="dark"] .fg-optical-grid {
+    background-image: radial-gradient(circle, rgba(235, 245, 238, 0.07) 1px, transparent 1px);
+}
+
+/* 极细原生 SVG 纸感颗粒肌理（零外网请求、2.2% 透明度消除塑料平板感） */
+.fg-optical-grain {
+    position: absolute;
+    inset: 0;
+    opacity: 0.022;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 160px 160px;
+}
+
+/* ========================= 3. 顶栏与导航精工线性 SVG 图标 ========================= */
+.fg-ui-icon {
+    width: 18px;
+    height: 18px;
+    display: block;
+    flex-shrink: 0;
+}
+
+.fg-nav-icon {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.55;
+    transition: stroke-width 180ms ease, transform 220ms var(--fg-motion-ease), color 220ms ease;
+}
+
+.tab-item.active .fg-nav-icon {
+    stroke-width: 1.95;
+}
+
+.fg-icon-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.fg-lang-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1;
+}
+
+/* 顶栏快捷按钮精工质感 */
+.top-bar .action-btn {
+    position: relative;
+    background: color-mix(in srgb, var(--card-bg) 82%, transparent);
+    border: 1px solid rgba(22, 33, 26, 0.09);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(22, 33, 26, 0.05);
+    color: var(--text-primary);
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 120ms var(--fg-motion-ease);
+}
+
+.top-bar .action-btn:hover {
+    border-color: rgba(22, 33, 26, 0.18);
+    background: var(--card-bg);
+}
+
+[data-theme="dark"] .top-bar .action-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.11);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    color: var(--text-primary);
+}
+
+/* 登录状态翠绿微光指示点（替代原卡通 😊 表情） */
+.fg-auth-dot {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    background: #27A56B;
+    box-shadow: 0 0 0 2px var(--card-bg), 0 0 6px rgba(39, 165, 107, 0.55);
+    opacity: 0;
+    transform: scale(0.5);
+    transition: opacity 200ms ease, transform 220ms var(--fg-motion-ease);
+    pointer-events: none;
+}
+
+#auth-btn.is-authenticated .fg-auth-dot {
+    opacity: 1;
+    transform: scale(1);
+}
+
+/* 顶栏底部 1px 折射光谱细线 */
 .top-bar::after {
     content: '';
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
-    height: 2px;
-    background: linear-gradient(90deg, transparent 5%, var(--fg-aura-accent) 50%, transparent 95%);
-    opacity: 0.24;
+    height: 1px;
+    background: linear-gradient(90deg, transparent 4%, var(--fg-aura-accent) 34%, var(--fg-aura-accent-2) 66%, transparent 96%);
+    opacity: 0.42;
     pointer-events: none;
-    transition: background 520ms var(--fg-motion-ease), opacity 300ms ease;
+    transition: background 440ms var(--fg-motion-ease), opacity 260ms ease;
 }
 
-/* ========================= 3. Apple 液态几何导航滑动胶囊 ========================= */
+/* ========================= 4. 精工卡片、镜面内高光与微排版细节 ========================= */
+.card {
+    border-radius: 20px;
+    border: 1px solid rgba(22, 33, 26, 0.08);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.85),
+        0 1px 2px rgba(22, 33, 26, 0.03),
+        0 10px 28px rgba(22, 33, 26, 0.05);
+}
+
+[data-theme="dark"] .card {
+    border-color: rgba(255, 255, 255, 0.085);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.07),
+        0 12px 32px rgba(0, 0, 0, 0.28);
+}
+
+.welcome-banner {
+    border-radius: 22px;
+    border: 1px solid color-mix(in srgb, var(--on-container-green) 11%, transparent);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.6),
+        0 8px 26px rgba(22, 33, 26, 0.05);
+}
+
+.card-title {
+    letter-spacing: -0.022em;
+}
+
+.card-subtitle {
+    letter-spacing: -0.005em;
+}
+
+.input-field {
+    border-radius: 12px;
+    border: 1px solid rgba(22, 33, 26, 0.09);
+    transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+[data-theme="dark"] .input-field {
+    border-color: rgba(255, 255, 255, 0.11);
+}
+
+.stat-card {
+    border-radius: 16px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 3px rgba(22, 33, 26, 0.04);
+}
+
+/* ========================= 5. 切页克制光学扫光（细光带，无夸张卡通色幕） ========================= */
+.fg-page-curtain {
+    position: fixed;
+    top: 60px;
+    left: 0;
+    right: 0;
+    height: 3px;
+    z-index: 1050;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.fg-curtain-ribbon {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 46%;
+    height: 100%;
+    opacity: 0;
+    transform: translate3d(-110%, 0, 0);
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        var(--fg-aura-accent) 40%,
+        var(--fg-aura-accent-2) 65%,
+        transparent 100%
+    );
+}
+
+/* 语音页专属：极细光学同心声环 */
+.fg-voice-wave-ring {
+    position: fixed;
+    width: 112px;
+    height: 112px;
+    margin-left: -56px;
+    margin-top: -56px;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--fg-aura-accent) 46%, transparent);
+    pointer-events: none;
+    z-index: 880;
+}
+
+/* ========================= 6. Apple 液态导航滑动指示器（精致克制） ========================= */
 .tab-bar {
     isolation: isolate;
+    border-radius: 20px !important;
+    border: 1px solid rgba(22, 33, 26, 0.10) !important;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.72),
+        0 10px 30px rgba(22, 33, 26, 0.09) !important;
+}
+
+[data-theme="dark"] .tab-bar {
+    border-color: rgba(255, 255, 255, 0.10) !important;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 12px 34px rgba(0, 0, 0, 0.36) !important;
 }
 
 .fg-tab-indicator {
@@ -144,52 +352,68 @@ body[data-page="shopping"] {
     top: 0;
     left: 0;
     z-index: 0;
-    border-radius: 11px;
-    background: color-mix(in srgb, var(--fg-aura-accent) 13%, transparent);
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--fg-aura-accent) 11%, transparent);
     border: 1px solid color-mix(in srgb, var(--fg-aura-accent) 20%, transparent);
     pointer-events: none;
     opacity: 0;
-    will-change: transform, width, height;
     transition:
-        transform 320ms var(--fg-motion-ease),
-        width 280ms var(--fg-motion-ease),
-        height 280ms var(--fg-motion-ease),
-        background-color 420ms var(--fg-motion-ease),
-        border-color 420ms var(--fg-motion-ease),
+        transform 300ms var(--fg-motion-ease),
+        width 260ms var(--fg-motion-ease),
+        height 260ms var(--fg-motion-ease),
+        background-color 360ms var(--fg-motion-ease),
+        border-color 360ms var(--fg-motion-ease),
         opacity 180ms ease;
 }
 
 [data-theme="dark"] .fg-tab-indicator {
-    background: color-mix(in srgb, var(--primary) 18%, transparent);
-    border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+    background: color-mix(in srgb, var(--fg-aura-accent) 16%, transparent);
+    border-color: color-mix(in srgb, var(--fg-aura-accent) 28%, transparent);
 }
 
 .tab-bar .tab-item {
     position: relative;
     z-index: 1;
+    color: var(--text-muted);
+    transition: color 200ms var(--fg-motion-ease), transform 120ms var(--fg-motion-ease);
+}
+
+.tab-bar .tab-item:hover {
+    color: var(--text-primary);
+    background: transparent;
+}
+
+.tab-bar .tab-item:active {
+    transform: scale(0.97);
+}
+
+.tab-bar .tab-icon {
+    filter: none !important;
+    transform: none !important;
 }
 
 .tab-bar.has-fluid-indicator .tab-item.active {
     background: transparent !important;
     box-shadow: none !important;
+    color: var(--fg-aura-accent) !important;
 }
 
-/* ========================= 4. 方向感知几何切页与微触感 ========================= */
-.page.active {
-    will-change: transform, opacity;
+.tab-bar.has-fluid-indicator .tab-item.active .tab-label {
+    color: var(--fg-aura-accent) !important;
+    font-weight: 650;
 }
 
+/* ========================= 7. 等宽数字与微触感 ========================= */
 .stat-value,
 .fg-ring-pct,
 .fg-eq-val {
     font-variant-numeric: tabular-nums;
 }
 
-/* Apple 级微压回弹手感（克制不浮夸） */
 .btn:active:not(:disabled),
 .action-btn:active,
 .toolbar-chip-btn:active {
-    transform: scale(0.975) !important;
+    transform: scale(0.978) !important;
 }
 
 .top-bar .logo {
@@ -198,15 +422,15 @@ body[data-page="shopping"] {
     -webkit-user-select: none;
 }
 
-/* ========================= 5. 彩蛋②：WHO 100% 达标暖金光环涟漪 ========================= */
+/* ========================= 8. 彩蛋②：WHO 100% 达标柔和金环 ========================= */
 @keyframes fgGoalRipple {
-    0%   { box-shadow: 0 0 0 0 rgba(242, 165, 72, 0.45); }
-    70%  { box-shadow: 0 0 0 11px rgba(242, 165, 72, 0); }
-    100% { box-shadow: 0 0 0 0 rgba(242, 165, 72, 0); }
+    0%   { box-shadow: 0 0 0 0 rgba(212, 152, 68, 0.36); }
+    70%  { box-shadow: 0 0 0 9px rgba(212, 152, 68, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(212, 152, 68, 0); }
 }
 
 .fg-ring-card.is-goal-achieved {
-    border-color: rgba(242, 165, 72, 0.48);
+    border-color: rgba(212, 152, 68, 0.42);
     position: relative;
 }
 
@@ -215,7 +439,7 @@ body[data-page="shopping"] {
     animation: fgGoalRipple 2.4s cubic-bezier(0.22, 1, 0.36, 1) 2;
 }
 
-/* ========================= 6. 彩蛋④：隐藏食物冷知识几何轻卡 ========================= */
+/* ========================= 9. 彩蛋④：隐藏食物冷知识玻璃轻卡 ========================= */
 .fg-eco-card-header {
     display: flex;
     align-items: flex-start;
@@ -242,7 +466,7 @@ body[data-page="shopping"] {
 .fg-trivia-spark-btn:hover {
     opacity: 1;
     background: var(--container-orange);
-    transform: rotate(15deg) scale(1.06);
+    transform: rotate(15deg) scale(1.05);
 }
 
 .fg-trivia-popover {
@@ -252,17 +476,17 @@ body[data-page="shopping"] {
     z-index: 2600;
     width: min(340px, calc(100vw - 28px));
     padding: 18px 20px;
-    border-radius: 20px;
-    background: color-mix(in srgb, var(--card-bg) 95%, transparent);
-    backdrop-filter: blur(22px) saturate(160%);
-    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--card-bg) 94%, transparent);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid var(--border-strong);
-    box-shadow: var(--shadow-lg);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), var(--shadow-lg);
     color: var(--text-primary);
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.96);
+    transform: translate3d(0, 12px, 0) scale(0.97);
     pointer-events: none;
-    transition: opacity 240ms var(--fg-motion-ease), transform 280ms var(--fg-motion-ease);
+    transition: opacity 220ms var(--fg-motion-ease), transform 260ms var(--fg-motion-ease);
 }
 
 .fg-trivia-popover.is-visible {
@@ -288,7 +512,7 @@ body[data-page="shopping"] {
     background: var(--container-orange);
     color: var(--on-container-orange);
     font-size: 11.5px;
-    font-weight: 700;
+    font-weight: 650;
     letter-spacing: 0.02em;
 }
 
@@ -341,7 +565,7 @@ body[data-page="shopping"] {
     padding: 5px 12px;
     border-radius: 999px;
     cursor: pointer;
-    transition: background-color 180ms ease, transform 140ms ease;
+    transition: background-color 180ms ease, transform 120ms ease;
 }
 
 [data-theme="dark"] .fg-trivia-next {
@@ -349,11 +573,11 @@ body[data-page="shopping"] {
 }
 
 .fg-trivia-next:hover {
-    background: color-mix(in srgb, var(--primary) 20%, transparent);
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 .fg-trivia-next:active {
-    transform: scale(0.96);
+    transform: scale(0.97);
 }
 
 @media (max-width: 720px) {
@@ -361,14 +585,14 @@ body[data-page="shopping"] {
         left: 50%;
         right: auto;
         bottom: 92px;
-        transform: translate3d(-50%, 14px, 0) scale(0.96);
+        transform: translate3d(-50%, 12px, 0) scale(0.97);
     }
     .fg-trivia-popover.is-visible {
         transform: translate3d(-50%, 0, 0) scale(1);
     }
 }
 
-/* ========================= 7. 彩蛋① 几何粒子画布 ========================= */
+/* ========================= 10. 彩蛋① 几何粒子画布 ========================= */
 .fg-easter-canvas {
     position: fixed;
     inset: 0;
@@ -377,11 +601,15 @@ body[data-page="shopping"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .fg-aura-orb,
+    .fg-aurora-glow,
     .fg-tab-indicator,
     .fg-trivia-popover,
     .fg-ring-card.is-goal-achieved .fg-ring-visual {
         transition-duration: 0.01ms !important;
         animation: none !important;
+    }
+    .fg-curtain-ribbon,
+    .fg-voice-wave-ring {
+        display: none !important;
     }
 }

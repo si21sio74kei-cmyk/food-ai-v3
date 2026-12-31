@@ -1,10 +1,9 @@
 /* ==========================================================================
-   FoodGuardian AI · Apple Geometric Motion Engine & 4 Hidden Easter Eggs
-   1) 7-page fluid color aura + direction-aware geometric page transition
-   2) Liquid spring sliding TabBar indicator (desktop sidebar + mobile bar)
-   3) Rolling tabular eco numbers
-   4) 4 Easter Eggs: Logo 5-tap geometric leaf/spark shower, WHO 100% golden
-      halo, Logo long-press / Shift+R splash summon, Eco card food trivia
+   FoodGuardian AI · Apple Precision Optical Motion Engine & 4 Easter Eggs
+   1) Damped, zero-bounce optical page transitions (300-360ms)
+   2) Razor-thin chromatic light sweep along the top optical edge
+   3) Liquid damped TabBar indicator (desktop sidebar + mobile bar)
+   4) Rolling tabular eco numbers + 4 hidden Easter eggs
    ========================================================================== */
 (function (global) {
     'use strict';
@@ -44,6 +43,9 @@
     };
 
     let currentPageName = 'home';
+    let transitionRunId = 0;
+    let activePageAnims = [];
+    let activeAnimatedNodes = [];
     let triviaIndex = 0;
     let logoTapCount = 0;
     let logoTapTimer = null;
@@ -58,7 +60,41 @@
         return Boolean(global.i18n && global.i18n.getCurrentLanguage() === 'en-US');
     }
 
-    // ==================== 1. 液态滑动导航胶囊 ====================
+    function cleanupActiveTransitions() {
+        activePageAnims.forEach((anim) => {
+            try { anim.cancel(); } catch (_) {}
+        });
+        activePageAnims = [];
+        activeAnimatedNodes.forEach((node) => {
+            if (!node || !node.style) return;
+            node.style.opacity = '';
+            node.style.transform = '';
+            node.style.clipPath = '';
+            node.style.webkitClipPath = '';
+            node.style.filter = '';
+        });
+        activeAnimatedNodes = [];
+    }
+
+    function runTrackedAnim(el, keyframes, options, runId) {
+        if (!el || typeof el.animate !== 'function') return null;
+        activeAnimatedNodes.push(el);
+        const anim = el.animate(keyframes, { ...options, fill: 'both' });
+        activePageAnims.push(anim);
+        anim.onfinish = () => {
+            if (transitionRunId === runId) {
+                el.style.opacity = '';
+                el.style.transform = '';
+                el.style.clipPath = '';
+                el.style.webkitClipPath = '';
+                el.style.filter = '';
+                try { anim.cancel(); } catch (_) {}
+            }
+        };
+        return anim;
+    }
+
+    // ==================== 1. 液态阻尼导航指示器 ====================
     function ensureTabIndicator() {
         const nav = document.querySelector('.tab-bar');
         if (!nav) return null;
@@ -103,9 +139,73 @@
         }
     }
 
-    // ==================== 2. 7 页氛围色温 + 方向感知几何切页 ====================
+    // ==================== 2. 光学折射细线扫掠 ====================
+    function playFluidColorCurtain(direction, runId) {
+        const ribbon = document.querySelector('#fg-page-curtain .fg-curtain-ribbon');
+        if (!ribbon || typeof ribbon.animate !== 'function') return;
+        const startX = direction >= 0 ? '-110%' : '230%';
+        const endX = direction >= 0 ? '230%' : '-110%';
+        runTrackedAnim(
+            ribbon,
+            [
+                { opacity: 0, transform: `translate3d(${startX}, 0, 0)` },
+                { opacity: 0.95, transform: 'translate3d(60%, 0, 0)', offset: 0.45 },
+                { opacity: 0, transform: `translate3d(${endX}, 0, 0)` },
+            ],
+            { duration: 380, easing: MOTION_EASE },
+            runId
+        );
+    }
+
+    // 语音页专属：克制的 1px 同心光学声环
+    function launchVoiceWaveRings(pageEl) {
+        if (prefersReducedMotion()) return;
+        const anchor = pageEl.querySelector('.voice-btn, .voice-record-btn, .card') || pageEl;
+        const rect = anchor.getBoundingClientRect();
+        const cx = rect.width > 0 ? rect.left + rect.width * 0.5 : window.innerWidth * 0.5;
+        const cy = rect.height > 0 ? Math.min(rect.top + rect.height * 0.38, window.innerHeight * 0.45) : window.innerHeight * 0.34;
+
+        [0, 95].forEach((delay, idx) => {
+            const ring = document.createElement('div');
+            ring.className = 'fg-voice-wave-ring';
+            ring.style.left = `${cx}px`;
+            ring.style.top = `${cy}px`;
+            document.body.appendChild(ring);
+            const anim = ring.animate(
+                [
+                    { opacity: 0.5 - idx * 0.14, transform: 'scale(0.65)' },
+                    { opacity: 0, transform: `scale(${2.1 + idx * 0.35})` },
+                ],
+                { duration: 480, delay, easing: MOTION_EASE, fill: 'both' }
+            );
+            anim.onfinish = () => {
+                if (ring.parentNode) ring.parentNode.removeChild(ring);
+            };
+        });
+    }
+
+    // ==================== 3. 7 页克制精密光学转场（300-360ms，零卡通弹跳） ====================
+    function getVisibleMotionTargets(pageEl, maxCount = 5) {
+        const candidates = pageEl.querySelectorAll(
+            ':scope > .welcome-banner, :scope > .tags-container, :scope > .guided-panel, :scope > .card, :scope > .chat-container, :scope > .voice-container, :scope > div > .card'
+        );
+        const visible = [];
+        for (const el of candidates) {
+            if (visible.length >= maxCount) break;
+            if (getComputedStyle(el).display === 'none') continue;
+            visible.push(el);
+        }
+        return visible;
+    }
+
     function animatePageTransition(nextPageName) {
-        const prevIdx = PAGE_ORDER.indexOf(currentPageName);
+        const prevPageName = currentPageName;
+        const pageEl = document.getElementById(`page-${nextPageName}`);
+        if (prevPageName === nextPageName && pageEl && pageEl.classList.contains('active')) {
+            requestAnimationFrame(() => syncTabIndicator(false));
+            return;
+        }
+        const prevIdx = PAGE_ORDER.indexOf(prevPageName);
         const nextIdx = PAGE_ORDER.indexOf(nextPageName);
         const direction = (prevIdx === -1 || nextIdx === -1 || nextIdx >= prevIdx) ? 1 : -1;
         currentPageName = nextPageName;
@@ -113,48 +213,182 @@
         document.body.setAttribute('data-page', nextPageName);
         requestAnimationFrame(() => syncTabIndicator(false));
 
-        if (prefersReducedMotion()) return;
+        cleanupActiveTransitions();
+        const runId = ++transitionRunId;
 
-        const pageEl = document.getElementById(`page-${nextPageName}`);
-        if (!pageEl) return;
+        if (prefersReducedMotion() || !pageEl) return;
 
-        const isDesktop = window.innerWidth >= 1180;
-        const offsetX = isDesktop ? 0 : direction * 16;
-        const offsetY = isDesktop ? direction * 10 : 6;
+        // 顶栏下方 2px 光学折射扫光
+        playFluidColorCurtain(direction, runId);
 
-        const pageAnim = pageEl.animate(
-            [
-                { opacity: 0.01, transform: `translate3d(${offsetX}px, ${offsetY}px, 0)` },
-                { opacity: 1, transform: 'translate3d(0, 0, 0)' },
-            ],
-            { duration: 280, easing: MOTION_EASE }
-        );
-        pageAnim.onfinish = () => {
-            pageEl.style.transform = '';
-            pageEl.style.opacity = '';
-        };
+        const items = getVisibleMotionTargets(pageEl, 5);
 
-        // 顶部前 4 张卡片优雅错峰上浮
-        const cards = pageEl.querySelectorAll('.card, .welcome-banner, .guided-panel');
-        const limit = Math.min(cards.length, 4);
-        for (let i = 0; i < limit; i++) {
-            const card = cards[i];
-            if (getComputedStyle(card).display === 'none') continue;
-            const cAnim = card.animate(
-                [
-                    { opacity: 0.15, transform: 'translate3d(0, 10px, 0)' },
-                    { opacity: 1, transform: 'translate3d(0, 0, 0)' },
-                ],
-                { duration: 280, delay: i * 32, easing: MOTION_EASE }
-            );
-            cAnim.onfinish = () => {
-                card.style.transform = '';
-                card.style.opacity = '';
-            };
+        switch (nextPageName) {
+            case 'home':
+                runTrackedAnim(
+                    pageEl,
+                    [
+                        { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(0.985)' },
+                        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+                    ],
+                    { duration: 320, easing: MOTION_EASE },
+                    runId
+                );
+                items.forEach((el, idx) => {
+                    runTrackedAnim(
+                        el,
+                        [
+                            { opacity: 0, transform: 'translate3d(0, 12px, 0)' },
+                            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                        ],
+                        { duration: 300, delay: idx * 32, easing: MOTION_EASE },
+                        runId
+                    );
+                });
+                break;
+
+            case 'recipes':
+                runTrackedAnim(
+                    pageEl,
+                    [
+                        { opacity: 0, transform: `translate3d(${direction * 14}px, 6px, 0)` },
+                        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                    ],
+                    { duration: 330, easing: MOTION_EASE },
+                    runId
+                );
+                items.forEach((el, idx) => {
+                    runTrackedAnim(
+                        el,
+                        [
+                            { opacity: 0, transform: `translate3d(${direction * 12}px, 8px, 0)` },
+                            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                        ],
+                        { duration: 310, delay: idx * 34, easing: MOTION_EASE },
+                        runId
+                    );
+                });
+                break;
+
+            case 'nutrition':
+                runTrackedAnim(
+                    pageEl,
+                    [
+                        { opacity: 0.2, transform: 'scale(0.985)', clipPath: 'circle(42% at 50% 18%)' },
+                        { opacity: 1, transform: 'scale(1)', clipPath: 'circle(140% at 50% 18%)' },
+                    ],
+                    { duration: 360, easing: MOTION_EASE },
+                    runId
+                );
+                items.forEach((el, idx) => {
+                    runTrackedAnim(
+                        el,
+                        [
+                            { opacity: 0, transform: 'translate3d(0, 10px, 0)' },
+                            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                        ],
+                        { duration: 310, delay: idx * 32, easing: MOTION_EASE },
+                        runId
+                    );
+                });
+                break;
+
+            case 'chat':
+                runTrackedAnim(
+                    pageEl,
+                    [
+                        { opacity: 0, transform: 'translate3d(0, 14px, 0)' },
+                        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                    ],
+                    { duration: 310, easing: MOTION_EASE },
+                    runId
+                );
+                items.forEach((el, idx) => {
+                    runTrackedAnim(
+                        el,
+                        [
+                            { opacity: 0, transform: 'translate3d(0, 12px, 0)' },
+                            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                        ],
+                        { duration: 300, delay: idx * 36, easing: MOTION_EASE },
+                        runId
+                    );
+                });
+                break;
+
+            case 'voice':
+                runTrackedAnim(
+                    pageEl,
+                    [
+                        { opacity: 0, transform: 'scale(0.978) translate3d(0, 8px, 0)' },
+                        { opacity: 1, transform: 'scale(1) translate3d(0, 0, 0)' },
+                    ],
+                    { duration: 330, easing: MOTION_EASE },
+                    runId
+                );
+                requestAnimationFrame(() => launchVoiceWaveRings(pageEl));
+                break;
+
+            case 'fridge':
+                runTrackedAnim(
+                    pageEl,
+                    [
+                        { opacity: 0, transform: `translate3d(${direction * 18}px, 0, 0)` },
+                        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                    ],
+                    { duration: 320, easing: MOTION_EASE },
+                    runId
+                );
+                items.forEach((el, idx) => {
+                    runTrackedAnim(
+                        el,
+                        [
+                            { opacity: 0, transform: `translate3d(${direction * 14}px, 0, 0)` },
+                            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                        ],
+                        { duration: 300, delay: idx * 30, easing: MOTION_EASE },
+                        runId
+                    );
+                });
+                break;
+
+            case 'shopping':
+                runTrackedAnim(
+                    pageEl,
+                    [
+                        { opacity: 0, transform: 'translate3d(0, 12px, 0)' },
+                        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                    ],
+                    { duration: 320, easing: MOTION_EASE },
+                    runId
+                );
+                items.forEach((el, idx) => {
+                    runTrackedAnim(
+                        el,
+                        [
+                            { opacity: 0, transform: 'translate3d(0, 16px, 0) scale(0.98)' },
+                            { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+                        ],
+                        { duration: 330, delay: idx * 38, easing: MOTION_EASE },
+                        runId
+                    );
+                });
+                break;
+
+            default:
+                runTrackedAnim(
+                    pageEl,
+                    [
+                        { opacity: 0, transform: `translate3d(${direction * 12}px, 6px, 0)` },
+                        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                    ],
+                    { duration: 300, easing: MOTION_EASE },
+                    runId
+                );
         }
     }
 
-    // ==================== 3. 环保数字平滑滚动计数 ====================
+    // ==================== 4. 环保数字平滑滚动计数 ====================
     function animateCounter(elId, targetValue, unit) {
         const el = document.getElementById(elId);
         if (!el) return;
@@ -173,7 +407,7 @@
         }
 
         const startTs = performance.now();
-        const duration = 520;
+        const duration = 500;
         function tick(now) {
             const p = Math.min(1, (now - startTs) / duration);
             const eased = 1 - Math.pow(1 - p, 3);
@@ -187,7 +421,7 @@
         requestAnimationFrame(tick);
     }
 
-    // ==================== 4. 彩蛋①：Logo 5 连击几何嫩叶 & 暖金星芒粒子雨 ====================
+    // ==================== 5. 彩蛋①：Logo 5 连击几何嫩叶 & 暖金星芒粒子雨 ====================
     function launchGeometricParticles(originX, originY) {
         if (prefersReducedMotion()) return;
         const canvas = document.createElement('canvas');
@@ -204,22 +438,22 @@
         const ctx = canvas.getContext('2d');
         ctx.scale(dpr, dpr);
 
-        const palette = ['#2A7B56', '#48BE89', '#8EE6BE', '#F29A3D', '#FAD394'];
-        const particles = Array.from({ length: 34 }, (_, i) => {
-            const angle = (Math.PI * 2 * i) / 34 + (Math.random() - 0.5) * 0.45;
-            const speed = 2.6 + Math.random() * 5.2;
+        const palette = ['#2A7B56', '#48BE89', '#8EE6BE', '#D9933B', '#F0C98D'];
+        const particles = Array.from({ length: 30 }, (_, i) => {
+            const angle = (Math.PI * 2 * i) / 30 + (Math.random() - 0.5) * 0.4;
+            const speed = 2.4 + Math.random() * 4.8;
             return {
                 x: originX,
                 y: originY,
                 vx: Math.cos(angle) * speed,
-                vy: Math.sin(angle) * speed - 2.4,
-                size: 5 + Math.random() * 7,
+                vy: Math.sin(angle) * speed - 2.2,
+                size: 4.5 + Math.random() * 6,
                 rot: Math.random() * Math.PI * 2,
-                vrot: (Math.random() - 0.5) * 0.16,
+                vrot: (Math.random() - 0.5) * 0.14,
                 color: palette[i % palette.length],
                 shape: i % 3 === 0 ? 'spark' : 'leaf',
                 life: 0,
-                maxLife: 75 + Math.random() * 35,
+                maxLife: 70 + Math.random() * 32,
             };
         });
 
@@ -272,7 +506,7 @@
         requestAnimationFrame(drawFrame);
     }
 
-    // ==================== 5. 彩蛋④：隐藏食物冷知识几何轻卡 ====================
+    // ==================== 6. 彩蛋④：隐藏食物冷知识玻璃轻卡 ====================
     function renderTriviaFact() {
         const list = TRIVIA_FACTS[isEn() ? 'en-US' : 'zh-CN'] || TRIVIA_FACTS['zh-CN'];
         const safeIdx = ((triviaIndex % list.length) + list.length) % list.length;
@@ -303,11 +537,11 @@
         renderTriviaFact();
     }
 
-    // ==================== 6. 彩蛋① & ③ 绑定（Logo 5 连击 + 长按 1s / Shift+R） ====================
+    // ==================== 7. 彩蛋绑定 ====================
     function bindEasterEggs() {
         const logo = document.querySelector('.top-bar .logo');
         if (logo) {
-            logo.addEventListener('click', (e) => {
+            logo.addEventListener('click', () => {
                 logoTapCount += 1;
                 clearTimeout(logoTapTimer);
                 logoTapTimer = setTimeout(() => { logoTapCount = 0; }, 2200);
@@ -318,13 +552,12 @@
                     if (typeof global.showToast === 'function') {
                         const msg = global.i18n
                             ? global.i18n.t('easter.guardian_unlocked')
-                            : '🌿 解锁隐藏彩蛋：地球零浪费守护者！';
+                            : '解锁隐藏彩蛋：地球零浪费守护者';
                         global.showToast(msg);
                     }
                 }
             });
 
-            // 彩蛋③：长按顶栏 Logo 850ms 召唤三态启动动效
             const startHold = () => {
                 clearTimeout(logoHoldTimer);
                 logoHoldTimer = setTimeout(() => {
@@ -340,7 +573,6 @@
             logo.addEventListener('pointercancel', cancelHold);
         }
 
-        // 彩蛋③：Shift+R 快捷召唤启动动效（输入框聚焦时不触发）
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 closeTriviaCard();
@@ -356,7 +588,6 @@
             }
         });
 
-        // 彩蛋④：双击环保成就卡触发冷知识轻卡
         const ecoCard = document.getElementById('home-eco-card');
         if (ecoCard) {
             ecoCard.addEventListener('dblclick', (e) => {
@@ -365,7 +596,6 @@
             });
         }
 
-        // 点击外部关闭冷知识轻卡
         document.addEventListener('click', (e) => {
             const pop = document.getElementById('fg-trivia-popover');
             if (!pop || !pop.classList.contains('is-visible')) return;
