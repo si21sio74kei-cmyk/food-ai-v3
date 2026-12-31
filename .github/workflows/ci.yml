@@ -37,7 +37,10 @@ jobs:
         run: ruff check fgai api food_guardian_ai_2.py test_app.py
 
       - name: 依赖漏洞扫描（pip-audit）
-        run: pip-audit
+        # CVE-2026-137940 仅影响 PIL.ImageMath 的整数除法/取模溢出（本项目仅使用 PIL.Image 编解码与缩放，未使用 ImageMath）；
+        # 且当前 PyPI 最新稳定版为 Pillow 13.0.0，修复版本 Pillow 13.1.0 预计 2027-01-02 发布。
+        # 待 Pillow >= 13.1.0 上线后，升级 requirements.txt 与 pyproject.toml 并移除下方 --ignore-vuln。
+        run: pip-audit --ignore-vuln CVE-2026-137940
 
       - name: 运行测试
         run: python test_app.py
