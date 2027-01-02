@@ -3,40 +3,40 @@
    1) 60fps HTML5 Canvas 实时贝塞尔丝绸流体波纹引擎（对标原影片 Flutter CustomPainter）
    2) 附着式左低右高液态斜 S 弧白卡冠实时插值（入场涌浪 + 注册态平滑拉平，零接缝）
    3) 大弧度双半月旋合 Logo + 60fps 连续柔边羽化品牌字揭示 + FLIP 飞移停靠
-   4) 520ms 同主进度双向对称变形：正反向柔边擦除/揭示 + 按钮/底栏中空纯色交叉切换
+   4) 780ms 同主进度双向对称变形：正反向柔边擦除/揭示 + 按钮/底栏中空纯色交叉切换
    ========================================================================== */
 (function (global) {
     'use strict';
 
-    // ==================== 顶部集中可调动效常量（影片 1:1 逐帧标定） ====================
+    // ==================== 顶部集中可调动效常量（整体 1.5x 放慢，保持原相对节奏） ====================
     const AUTH_STAGE_CONFIG = {
         ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
         easeFast: 'cubic-bezier(0.32, 0, 0.2, 1)',
-        // 阶段 1：splash 启动页（约 1860ms，紧凑丝滑不拖沓）
-        splashSolidMs: 460,          // 0 → 460ms：高饱和纯鲜翠绿亮相
-        splashLogoMergeMs: 520,      // 460 → 980ms：两片斜对角 S 半月大弧度旋合成圆 + 嫩芽舒展
-        splashWordmarkGapMs: 50,     // 980 → 1030ms：圆标微定格
-        splashWordmarkMs: 360,       // 1030 → 1390ms：圆标左移 + 60fps 连续柔边羽化滑出 FoodGuardian
-        splashRestMs: 500,           // 1390 → 1890ms：居中停留后自动触发阶段 2
-        // 阶段 2：splash → login 转场（约 720ms，对标影片 00:02.92 → 00:03.64）
-        logoFlyMs: 430,              // 0 → 430ms：居中锁组 FLIP 等比缩小 0.68x 斜飞左上角
-        waveEnterMs: 740,            // 0 → 740ms：深森绿斜切幕 + 双贝塞尔丝绸扇带斜向涌入
-        cardEnterDelayMs: 95,        // 95 → 615ms：液态斜 S 弧白卡从底端涌起 + 弧冠柔鼓落位
-        cardEnterMs: 520,
-        loginTitleDelayMs: 330,      // 卡片升至中段：标题左→右柔边羽化揭示
-        loginTitleMs: 310,
-        loginSubtitleDelayMs: 430,   // 副标题紧随其后左→右柔边羽化揭示
-        loginSubtitleMs: 290,
-        // 阶段 3：login ↔ signup 原地变形（520ms 统一主进度）
-        morphMs: 520,
-        titleOutMs: 125,             // 0% → 24%：旧标题按空间方向柔边擦除清空，留出呼吸留白
-        btnHollowOutMs: 135,         // 0% → 26%：旧按钮/底部文案淡出至纯色中空
-        btnHollowSwapMs: 225,        // ~43%：纯色空白中段切换文案，绝对零叠影
-        btnHollowInDelayMs: 275,     // 53% → 94%：新按钮/底部文案淡入
-        btnHollowInMs: 205,
-        titleInDelayMs: 265,         // 51% → 100%：新标题按前进/返回方向柔边揭示
-        titleInMs: 225,
-        signupLineStaggerMs: 36,     // 注册三行大标题轻微行间错峰
+        // 阶段 1：splash 启动页（约 2835ms，从容舒展）
+        splashSolidMs: 690,          // 0 → 690ms：高饱和纯鲜翠绿亮相
+        splashLogoMergeMs: 780,      // 690 → 1470ms：两片斜对角 S 半月大弧度旋合成圆 + 嫩芽舒展
+        splashWordmarkGapMs: 75,     // 1470 → 1545ms：圆标微定格
+        splashWordmarkMs: 540,       // 1545 → 2085ms：圆标左移 + 60fps 连续柔边羽化滑出 FoodGuardian
+        splashRestMs: 750,           // 2085 → 2835ms：居中停留后自动触发阶段 2
+        // 阶段 2：splash → login 转场（约 1110ms）
+        logoFlyMs: 645,              // 0 → 645ms：居中锁组 FLIP 等比缩小 0.68x 斜飞左上角
+        waveEnterMs: 1110,           // 0 → 1110ms：深森绿斜切幕 + 双贝塞尔丝绸扇带斜向涌入
+        cardEnterDelayMs: 143,       // 143 → 923ms：液态斜 S 弧白卡从底端涌起 + 弧冠柔鼓落位
+        cardEnterMs: 780,
+        loginTitleDelayMs: 495,      // 卡片升至中段：标题左→右柔边羽化揭示
+        loginTitleMs: 465,
+        loginSubtitleDelayMs: 645,   // 副标题紧随其后左→右柔边羽化揭示
+        loginSubtitleMs: 435,
+        // 阶段 3：login ↔ signup 原地变形（780ms 统一主进度）
+        morphMs: 780,
+        titleOutMs: 188,             // 0% → 24%：旧标题按空间方向柔边擦除清空，留出呼吸留白
+        btnHollowOutMs: 203,         // 0% → 26%：旧按钮/底部文案淡出至纯色中空
+        btnHollowSwapMs: 338,        // ~43%：纯色空白中段切换文案，绝对零叠影
+        btnHollowInDelayMs: 413,     // 53% → 94%：新按钮/底部文案淡入
+        btnHollowInMs: 308,
+        titleInDelayMs: 398,         // 51% → 100%：新标题按前进/返回方向柔边揭示
+        titleInMs: 338,
+        signupLineStaggerMs: 54,     // 注册三行大标题轻微行间错峰
         logoDockedScale: 0.68,
     };
 
@@ -884,7 +884,7 @@
                     { opacity: 1, transform: 'scale(1.04) rotate(0deg)', offset: 0.78 },
                     { opacity: 1, transform: 'scale(1) rotate(0deg)' },
                 ],
-                { duration: 320, delay: 250, easing: AUTH_STAGE_CONFIG.ease }
+                { duration: 480, delay: 375, easing: AUTH_STAGE_CONFIG.ease }
             );
             runPartAnim(
                 spark,
@@ -893,7 +893,7 @@
                     { opacity: 1, transform: 'scale(1.16) rotate(5deg)', offset: 0.72 },
                     { opacity: 1, transform: 'scale(1) rotate(0deg)' },
                 ],
-                { duration: 260, delay: 330, easing: AUTH_STAGE_CONFIG.ease }
+                { duration: 390, delay: 495, easing: AUTH_STAGE_CONFIG.ease }
             );
         }, AUTH_STAGE_CONFIG.splashSolidMs, runId);
 
@@ -1038,8 +1038,8 @@
                             { opacity: 1, transform: 'translate3d(0, 0, 0)' },
                         ],
                         {
-                            duration: 280,
-                            delay: AUTH_STAGE_CONFIG.cardEnterDelayMs + 60 + idx * 24,
+                            duration: 420,
+                            delay: AUTH_STAGE_CONFIG.cardEnterDelayMs + 90 + idx * 36,
                             easing: AUTH_STAGE_CONFIG.ease,
                             fill: 'both',
                         }
@@ -1064,10 +1064,10 @@
         schedule(() => {
             stage.classList.remove('is-entering-login');
             setHeadlineVisibility('login');
-        }, Math.max(AUTH_STAGE_CONFIG.waveEnterMs, AUTH_STAGE_CONFIG.cardEnterDelayMs + AUTH_STAGE_CONFIG.cardEnterMs) + 40, runId);
+        }, Math.max(AUTH_STAGE_CONFIG.waveEnterMs, AUTH_STAGE_CONFIG.cardEnterDelayMs + AUTH_STAGE_CONFIG.cardEnterMs) + 60, runId);
     }
 
-    // ==================== 阶段 3：login ↔ signup 原地连续变形（影片 520ms 双向对称） ====================
+    // ==================== 阶段 3：login ↔ signup 原地连续变形（780ms 双向对称） ====================
     function morphTo(targetMode, options = {}) {
         const normalized = targetMode === 'register' || targetMode === 'signup' ? 'signup' : 'login';
         const stage = getStage();
@@ -1166,7 +1166,7 @@
                 if (loginGroup) loginGroup.style.opacity = '0';
                 if (signupGroup) signupGroup.style.opacity = '1';
                 signupLines.forEach((l) => { if (l) l.style.opacity = '0'; });
-            }, AUTH_STAGE_CONFIG.titleOutMs + 15, runId);
+            }, AUTH_STAGE_CONFIG.titleOutMs + 23, runId);
 
             // 51% → 100%：三行大标题按「左→右」柔边羽化遮罩逐行错峰丝滑显现
             signupLines.forEach((line, idx) => {
@@ -1181,7 +1181,7 @@
             // ── signup → login（对标影片 00:09.250 → 00:09.917 完美反向空间方向感）──
             // 0% → 25%：三行注册标题按「右→左」柔边擦除（右侧与末行先隐去）
             [...signupLines].reverse().forEach((line, idx) => {
-                animateMaskErase(line, 'rtl', AUTH_STAGE_CONFIG.titleOutMs, idx * 16);
+                animateMaskErase(line, 'rtl', AUTH_STAGE_CONFIG.titleOutMs, idx * 24);
             });
 
             schedule(() => {
@@ -1189,11 +1189,11 @@
                 if (loginGroup) loginGroup.style.opacity = '1';
                 if (loginTitle) loginTitle.style.opacity = '0';
                 if (loginSub) loginSub.style.opacity = '0';
-            }, AUTH_STAGE_CONFIG.titleOutMs + 36, runId);
+            }, AUTH_STAGE_CONFIG.titleOutMs + 54, runId);
 
             // 51% → 100%：欢迎标题与副标题按「右→左」柔边羽化遮罩揭示（先显现右侧字符再向左扫开！）
-            animateMaskReveal(loginTitle, 'rtl', AUTH_STAGE_CONFIG.titleInMs + 25, AUTH_STAGE_CONFIG.titleInDelayMs);
-            animateMaskReveal(loginSub, 'rtl', AUTH_STAGE_CONFIG.titleInMs, AUTH_STAGE_CONFIG.titleInDelayMs + 75);
+            animateMaskReveal(loginTitle, 'rtl', AUTH_STAGE_CONFIG.titleInMs + 38, AUTH_STAGE_CONFIG.titleInDelayMs);
+            animateMaskReveal(loginSub, 'rtl', AUTH_STAGE_CONFIG.titleInMs, AUTH_STAGE_CONFIG.titleInDelayMs + 113);
         }
     }
 
@@ -1208,7 +1208,7 @@
             overlay.style.display = 'none';
             lockScroll(false);
             stopWaveLoop();
-        }, 400);
+        }, 600);
     }
 
     function notifyBootReady(shouldOpenAuthGate) {

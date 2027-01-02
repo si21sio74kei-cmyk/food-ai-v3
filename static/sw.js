@@ -1,5 +1,5 @@
 /* FoodGuardian AI Service Worker - Static Asset Caching Only */
-const CACHE_NAME = 'fgai-static-v3-29';
+const CACHE_NAME = 'fgai-static-v3-30';
 const PRECACHE_URLS = [
   '/static/fonts/fraunces-latin.woff2',
   '/static/fonts/manrope-latin.woff2',

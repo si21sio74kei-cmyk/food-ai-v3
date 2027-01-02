@@ -7,9 +7,9 @@
 :root {
     --fg-stage-ease:          cubic-bezier(0.22, 1, 0.36, 1);
     --fg-stage-ease-out:      cubic-bezier(0.16, 1, 0.3, 1);
-    --fg-stage-morph-ms:      520ms;
-    --fg-stage-enter-ms:      740ms;
-    --fg-stage-card-enter-ms: 520ms;
+    --fg-stage-morph-ms:      780ms;
+    --fg-stage-enter-ms:      1110ms;
+    --fg-stage-card-enter-ms: 780ms;
 
     /* —— 影片 1:1 画幅比例与几何尺寸 —— */
     --fg-stage-desktop-w:     430px;
@@ -58,7 +58,7 @@
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     opacity: 1;
-    transition: opacity 0.40s var(--fg-stage-ease);
+    transition: opacity 0.60s var(--fg-stage-ease);
     overflow: hidden !important;
     box-sizing: border-box;
 }
