@@ -947,6 +947,7 @@ class TestFoodGuardianAI(unittest.TestCase):
     def test_recipe_fridge_only_generation_prioritizes_expiring_and_skips_expired(self):
         """只勾选冰箱库存、不填自定义食材时可直接生成食谱，临期优先且自动跳过已过期食材"""
         from datetime import timedelta
+
         from fgai.config import now_china
         client = self._create_client()
         today = now_china().date()
@@ -1059,6 +1060,7 @@ class TestFoodGuardianAI(unittest.TestCase):
     def test_daily_recommendation_stream_excludes_expired_fridge_items(self):
         """明日推荐流应自动过滤已过期冰箱食材，仅带入未过期可用食材"""
         from datetime import timedelta
+
         from fgai.config import now_china
         client = self._create_client()
         today = now_china().date()
