@@ -115,6 +115,24 @@ document.addEventListener('DOMContentLoaded', async function() {
             if (window.AuthStage) {
                 window.AuthStage.updateModeText(window.AuthStage.getState());
             }
+            if (typeof syncEditorialStatusBar === 'function') {
+                syncEditorialStatusBar();
+            }
+            if (typeof renderRecipeFridgeTray === 'function') {
+                renderRecipeFridgeTray();
+            }
+            if (typeof syncAllSliderFills === 'function') syncAllSliderFills();
+            // 同步三态舞台内眼睛按钮的无障碍文案，且不清空用户正在输入的密码
+            ['auth-password', 'auth-confirm-password', 'recovery-new-password', 'auth-delete-password'].forEach((id) => {
+                const inp = document.getElementById(id);
+                const btn = inp && inp.parentElement ? inp.parentElement.querySelector('.fg-eye-btn') : null;
+                if (inp && btn && window.i18n) {
+                    const showing = inp.type === 'text';
+                    const lbl = window.i18n.t(showing ? 'auth.hide_password' : 'auth.show_password');
+                    btn.setAttribute('aria-label', lbl);
+                    btn.title = lbl;
+                }
+            });
             //  关键修复：无论是否有语音识别文本，都重置语音状态
             resetVoiceInteractionUI();
         });
@@ -124,6 +142,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     setupEventListeners();
     initializeShoppingRegion();
     initializeMealType();
+    initImageRecognitionDropzone();
     
     // 🔑 关键修复：初始化人群标签
     updatePopulationLabels();
@@ -210,12 +229,28 @@ function handleApiError(errorMsg) {
     return `❌ ${errorMsg}`;
 }
 
+function syncAllSliderFills() {
+    document.querySelectorAll('input.slider[type="range"]').forEach((slider) => {
+        const min = parseFloat(slider.min) || 0;
+        const max = parseFloat(slider.max) || 100;
+        const val = parseFloat(slider.value);
+        const pct = max > min && Number.isFinite(val) ? ((val - min) / (max - min)) * 100 : 0;
+        slider.style.setProperty('--slider-pct', `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`);
+    });
+}
+
 function setupEventListeners() {
+    document.querySelectorAll('input.slider[type="range"]').forEach((slider) => {
+        slider.addEventListener('input', syncAllSliderFills);
+        slider.addEventListener('change', syncAllSliderFills);
+    });
+    syncAllSliderFills();
     // 人群选择监听
     document.querySelectorAll('input[name="population"]').forEach(radio => {
         radio.addEventListener('change', function() {
             appData.population_group = this.value;
             saveData();
+            if (typeof syncEditorialStatusBar === 'function') syncEditorialStatusBar();
             if (typeof refreshHomeVisualizations === 'function') refreshHomeVisualizations();
             showToast(`已切换至: ${this.nextElementSibling.textContent.trim().split('\n')[0]}`);
         });
@@ -225,6 +260,8 @@ function setupEventListeners() {
     updateLanguageSwitcher();
     if (window.FGTheme) window.FGTheme.updateThemeButton(document.documentElement.getAttribute('data-theme') || 'light');
     if (typeof refreshHomeVisualizations === 'function') refreshHomeVisualizations();
+    if (typeof renderRecipeFridgeTray === 'function') renderRecipeFridgeTray();
+    if (typeof initChatPlaceholderRotator === 'function') initChatPlaceholderRotator();
 
     // 👤 账号弹窗：回车提交
     ['auth-username', 'auth-password', 'auth-confirm-password'].forEach(id => {
@@ -260,6 +297,8 @@ async function toggleLanguage() {
     updateLanguageSwitcher();
     if (window.FGTheme) window.FGTheme.updateThemeButton(document.documentElement.getAttribute('data-theme') || 'light');
     if (typeof refreshHomeVisualizations === 'function') refreshHomeVisualizations();
+    if (typeof renderRecipeFridgeTray === 'function') renderRecipeFridgeTray();
+    if (typeof initChatPlaceholderRotator === 'function') initChatPlaceholderRotator();
     showToast(`🌐 Language switched to ${window.i18n.getLanguageDisplayName(newLang)}`);
 }
 
@@ -294,8 +333,12 @@ async function loadData() {
             // 🔐 启动登录门：账号系统已启用且未登录 → 交给三态舞台或弹出登录态
             // 但若用户已选择「游客模式」继续使用，则不再重复弹出
             if (authEnabled && !currentUser && !isGuestMode) {
+                const authModalEl = document.getElementById('auth-modal');
+                const isModalAlreadyOpen = Boolean(
+                    authModalEl && authModalEl.classList.contains('is-open') && authModalEl.style.display !== 'none'
+                );
                 const isBootSplash = window.AuthStage && window.AuthStage.getState() === 'splash';
-                if (!isBootSplash) {
+                if (!isBootSplash && !isModalAlreadyOpen) {
                     openAuthModal();
                 } else if (typeof syncAuthStageChrome === 'function') {
                     syncAuthStageChrome();
@@ -328,14 +371,19 @@ async function loadData() {
 }
 
 async function saveData() {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
     try {
         await fetch('/api/data', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(appData)
+            body: JSON.stringify(appData),
+            signal: controller ? controller.signal : undefined
         });
     } catch (error) {
         console.error('保存数据失败:', error);
+    } finally {
+        if (timer) clearTimeout(timer);
     }
 }
 
@@ -348,16 +396,31 @@ function updateUI() {
     const popRadio = document.querySelector(`input[name="population"][value="${appData.population_group}"]`);
     if (popRadio) popRadio.checked = true;
     
-    // 更新统计数据（丝滑滚动计数动效）
+    // 更新统计数据（丝滑滚动计数动效，同时同步编辑风 Bento 英雄区大数字）
+    const wasteVal = appData.waste_reduced || 0;
+    const waterVal = appData.water_saved || 0;
+    const co2Val = appData.co2_reduced || 0;
     if (window.FGMotion && typeof window.FGMotion.animateCounter === 'function') {
-        window.FGMotion.animateCounter('stat-waste', appData.waste_reduced || 0, 'g');
-        window.FGMotion.animateCounter('stat-water', appData.water_saved || 0, 'L');
-        window.FGMotion.animateCounter('stat-co2', appData.co2_reduced || 0, 'g');
+        window.FGMotion.animateCounter('stat-waste', wasteVal, 'g');
+        window.FGMotion.animateCounter('stat-water', waterVal, 'L');
+        window.FGMotion.animateCounter('stat-co2', co2Val, 'g');
+        window.FGMotion.animateCounter('hero-stat-waste', wasteVal, 'g');
+        window.FGMotion.animateCounter('hero-stat-water', waterVal, 'L');
+        window.FGMotion.animateCounter('hero-stat-co2', co2Val, 'g');
     } else {
-        document.getElementById('stat-waste').textContent = `${appData.waste_reduced || 0} g`;
-        document.getElementById('stat-water').textContent = `${appData.water_saved || 0} L`;
-        document.getElementById('stat-co2').textContent = `${appData.co2_reduced || 0} g`;
+        document.getElementById('stat-waste').textContent = `${wasteVal} g`;
+        document.getElementById('stat-water').textContent = `${waterVal} L`;
+        document.getElementById('stat-co2').textContent = `${co2Val} g`;
+        const hw = document.getElementById('hero-stat-waste');
+        const hwa = document.getElementById('hero-stat-water');
+        const hc = document.getElementById('hero-stat-co2');
+        if (hw) hw.textContent = `${wasteVal} g`;
+        if (hwa) hwa.textContent = `${waterVal} L`;
+        if (hc) hc.textContent = `${co2Val} g`;
     }
+    syncEditorialStatusBar();
+    if (typeof renderRecipeFridgeTray === 'function') renderRecipeFridgeTray();
+    if (typeof syncAllSliderFills === 'function') syncAllSliderFills();
     
     // 🔧 简化方案：按钮始终固定显示，无需额外恢复逻辑
             
@@ -378,6 +441,49 @@ function updateUI() {
         refreshHomeVisualizations();
     }
 }
+
+function syncEditorialStatusBar() {
+    const t = (key, fallback) => (window.i18n ? window.i18n.t(key) : fallback);
+    const idChip = document.getElementById('fg-chip-identity');
+    const idVal = document.getElementById('fg-chip-identity-val');
+    const popVal = document.getElementById('fg-chip-population-val');
+    const fridgeVal = document.getElementById('fg-chip-fridge-val');
+    const syncLabel = document.getElementById('fg-chip-sync-label');
+
+    const isLogged = Boolean(typeof currentUser !== 'undefined' && currentUser && currentUser.username);
+    if (idChip) idChip.classList.toggle('is-online', isLogged);
+    if (idVal) {
+        if (isLogged) {
+            idVal.removeAttribute('data-i18n');
+            idVal.textContent = currentUser.username;
+        } else {
+            idVal.setAttribute('data-i18n', 'home.status_guest');
+            idVal.textContent = t('home.status_guest', '游客模式');
+        }
+    }
+    if (syncLabel) {
+        const key = isLogged ? 'home.status_synced' : 'home.status_sync_cta';
+        syncLabel.setAttribute('data-i18n', key);
+        syncLabel.textContent = t(key, isLogged ? '云端已自动同步' : '登录同步云端数据');
+    }
+    if (popVal) {
+        const group = (typeof appData !== 'undefined' && appData && appData.population_group) || 'adults';
+        const isEnLang = window.i18n && window.i18n.getCurrentLanguage && window.i18n.getCurrentLanguage() === 'en-US';
+        const map = isEnLang
+            ? { adults: 'Adults', teens: 'Teens', children: 'Children', elderly: 'Elderly', all: 'All Groups' }
+            : { adults: '成年人', teens: '青少年', children: '儿童', elderly: '老年人', all: '以上皆是' };
+        popVal.textContent = map[group] || map.adults;
+    }
+    if (fridgeVal) {
+        const count = (typeof appData !== 'undefined' && appData && Array.isArray(appData.fridge_inventory))
+            ? appData.fridge_inventory.length
+            : 0;
+        const unit = t('home.status_items_unit', '项');
+        fridgeVal.textContent = `${count} ${unit}`;
+    }
+}
+
+window.syncEditorialStatusBar = syncEditorialStatusBar;
 
 // ==================== 页面切换 ====================
 function switchPage(pageName) {
@@ -409,9 +515,13 @@ function switchPage(pageName) {
     // 滚动到顶部
     window.scrollTo({ top: 0, behavior: 'smooth' });
     
-    // 特殊页面处理：切换到冰箱页面时自动加载库存
+    // 特殊页面处理：切换到冰箱页面时自动加载库存；切换到食谱页时同步刷新冰箱联动托盘
     if (pageName === 'fridge') {
         loadFridgeItems();
+    } else if (pageName === 'recipes') {
+        if (typeof window.renderRecipeFridgeTray === 'function') {
+            window.renderRecipeFridgeTray();
+        }
     }
     
 }
@@ -637,10 +747,191 @@ async function resetGenerationCounter() {
     }
 }
 
+// ==================== 食欲灵感 × 冰箱实时联动 × 好奇提问辅助 ====================
+function getUsableFridgeItems() {
+    const inventory = (typeof appData !== 'undefined' && appData && Array.isArray(appData.fridge_inventory))
+        ? appData.fridge_inventory
+        : [];
+    const priority = { urgent: 0, soon: 1, fresh: 2, unknown: 3 };
+    return inventory
+        .filter((it) => it && it.name && it.expiry_status !== 'expired')
+        .slice()
+        .sort((a, b) => {
+            const pa = priority[a.expiry_status] ?? 3;
+            const pb = priority[b.expiry_status] ?? 3;
+            if (pa !== pb) return pa - pb;
+            return (a.days_left ?? 9999) - (b.days_left ?? 9999);
+        });
+}
+
+function pulseRecipeIngredientsInput() {
+    const input = document.getElementById('custom-ingredients');
+    if (!input) return;
+    input.classList.remove('fg-input-pulse');
+    void input.offsetWidth;
+    input.classList.add('fg-input-pulse');
+    setTimeout(() => input.classList.remove('fg-input-pulse'), 900);
+}
+
+function appendRecipeIngredient(keyOrName) {
+    const input = document.getElementById('custom-ingredients');
+    if (!input) return;
+    let raw = keyOrName;
+    if (typeof keyOrName === 'string' && keyOrName.includes('.')) {
+        raw = window.i18n ? window.i18n.t(keyOrName) : keyOrName;
+    }
+    const cleanName = String(raw || '').replace(/^\+\s*/, '').trim();
+    if (!cleanName) return;
+
+    const existing = input.value
+        .split(/[,，、;；\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    const exists = existing.some((s) => s.toLowerCase() === cleanName.toLowerCase());
+    if (!exists) {
+        existing.push(cleanName);
+        input.value = existing.join(', ');
+    }
+    pulseRecipeIngredientsInput();
+    updateImpactRealtime();
+}
+
+function tryCravingPreset(ingredientsKey, mealType) {
+    const ingredients = window.i18n ? window.i18n.t(ingredientsKey) : '';
+    const input = document.getElementById('custom-ingredients');
+    if (input && ingredients) {
+        input.value = ingredients;
+    }
+    if (mealType) {
+        const radio = document.getElementById(`meal-${mealType}`);
+        if (radio) radio.checked = true;
+    }
+    switchPage('recipes');
+    pulseRecipeIngredientsInput();
+    updateImpactRealtime();
+    const msg = window.i18n ? window.i18n.t('home.craving_loaded_toast') : '已填入开胃灵感食材，点击生成环保菜单即可';
+    showToast(msg);
+}
+
+function jumpAndAskQuestion(questionKey) {
+    switchPage('chat');
+    setTimeout(() => {
+        askQuickQuestion(questionKey);
+    }, 180);
+}
+
+function askFridgeSuggestionInChat() {
+    const usable = getUsableFridgeItems().slice(0, 6).map((it) => it.name);
+    const isEn = window.i18n && window.i18n.getCurrentLanguage && window.i18n.getCurrentLanguage() === 'en-US';
+    let promptText;
+    if (usable.length > 0) {
+        promptText = isEn
+            ? `My fridge currently has: ${usable.join(', ')}. What delicious, low-waste dinner can I cook tonight?`
+            : `我冰箱里现在有：${usable.join('、')}，今晚做什么菜既开胃又不浪费？`;
+    } else {
+        promptText = isEn
+            ? 'My fridge is almost empty right now. What simple, appetizing dinner with minimal ingredients do you recommend?'
+            : '冰箱目前库存不多，有什么食材简单又超级下饭的快手晚餐推荐？';
+    }
+    switchPage('chat');
+    setTimeout(() => {
+        const input = document.getElementById('chat-input');
+        if (input) {
+            input.value = promptText;
+            sendChat();
+        }
+    }, 180);
+}
+
+function renderRecipeFridgeTray() {
+    const box = document.getElementById('recipe-fridge-link-box');
+    const tray = document.getElementById('recipe-fridge-preview');
+    const badge = document.getElementById('recipe-fridge-link-badge');
+    const checkbox = document.getElementById('use-fridge');
+    if (!box || !tray) return;
+
+    const t = (k, fallback) => (window.i18n ? window.i18n.t(k) : fallback);
+    const inventory = (typeof appData !== 'undefined' && appData && Array.isArray(appData.fridge_inventory))
+        ? appData.fridge_inventory
+        : [];
+    const usable = getUsableFridgeItems();
+    const expired = inventory.filter((it) => it && it.name && it.expiry_status === 'expired');
+    const isChecked = Boolean(checkbox && checkbox.checked);
+
+    box.classList.toggle('is-linked', isChecked && usable.length > 0);
+
+    if (badge) {
+        if (usable.length === 0) {
+            badge.textContent = t('recipe.fridge_badge_empty', '冰箱暂无可用食材');
+        } else if (isChecked) {
+            badge.textContent = t('recipe.fridge_badge_linked', '已联动 · {count} 项优先带入').replace('{count}', String(Math.min(usable.length, 6)));
+        } else {
+            badge.textContent = t('recipe.fridge_badge_available', '冰箱有 {count} 项可用').replace('{count}', String(usable.length));
+        }
+    }
+
+    if (inventory.length === 0) {
+        const emptyMsg = t('recipe.fridge_tray_empty', '冰箱还是空的，添加后勾选即可直接免输入生成食谱');
+        const gotoLabel = t('recipe.fridge_goto_add', '去冰箱添加 ↗');
+        tray.innerHTML = `
+            <div class="fg-fridge-preview-empty">
+                <span>${escapeHtml(emptyMsg)}</span>
+                <button type="button" class="fg-fridge-goto-btn" onclick="switchPage('fridge')">${escapeHtml(gotoLabel)}</button>
+            </div>
+        `;
+        return;
+    }
+
+    const chips = usable.slice(0, 6).map((item) => {
+        const isUrgent = item.expiry_status === 'urgent' || item.expiry_status === 'soon';
+        let meta = item.quantity ? `${item.quantity}${item.unit || 'g'}` : '';
+        if (isUrgent && typeof item.days_left === 'number') {
+            meta = item.days_left === 0
+                ? t('fridge.expires_today', '今日到期')
+                : `${item.days_left}${t('fridge.days_left_suffix', '天后到期')}`;
+        }
+        const safeNameAttr = escapeHtml(item.name).replace(/'/g, '&#39;');
+        return `
+            <button type="button" class="fg-fridge-preview-chip${isUrgent ? ' is-urgent' : ''}" onclick="appendRecipeIngredient('${safeNameAttr}')" title="${escapeHtml(t('recipe.fridge_chip_tip', '点击可直接加入主料框'))}">
+                <span class="fg-fridge-dot" aria-hidden="true"></span>
+                <span>${escapeHtml(item.name)}</span>
+                ${meta ? `<span class="fg-fridge-preview-meta">${escapeHtml(meta)}</span>` : ''}
+            </button>
+        `;
+    });
+
+    if (expired.length > 0) {
+        const skippedLabel = t('recipe.fridge_expired_skipped', '已过期 · 自动跳过');
+        expired.slice(0, 2).forEach((item) => {
+            chips.push(`
+                <span class="fg-fridge-preview-chip is-expired" aria-disabled="true">
+                    <span class="fg-fridge-dot" aria-hidden="true"></span>
+                    <span>${escapeHtml(item.name)}</span>
+                    <span class="fg-fridge-preview-meta">${escapeHtml(skippedLabel)}</span>
+                </span>
+            `);
+        });
+    }
+
+    tray.innerHTML = chips.join('');
+}
+
+function onUseFridgeToggle() {
+    renderRecipeFridgeTray();
+    updateImpactRealtime();
+}
+
+window.renderRecipeFridgeTray = renderRecipeFridgeTray;
+window.onUseFridgeToggle = onUseFridgeToggle;
+window.appendRecipeIngredient = appendRecipeIngredient;
+window.tryCravingPreset = tryCravingPreset;
+window.jumpAndAskQuestion = jumpAndAskQuestion;
+window.askFridgeSuggestionInChat = askFridgeSuggestionInChat;
+
 // 🔑 防抖定时器
 let impactDebounceTimer = null;
 
-// 实时计算环保数据（带防抖）
+// 实时计算环保数据（带防抖，支持同步计入冰箱食材）
 function updateImpactRealtime() {
     // 清除之前的定时器
     if (impactDebounceTimer) {
@@ -650,7 +941,10 @@ function updateImpactRealtime() {
     // 延迟300ms执行，避免频繁调用
     impactDebounceTimer = setTimeout(async () => {
         const customIngredients = document.getElementById('custom-ingredients').value.trim();
-        if (!customIngredients) return; // 没有食材不计算
+        const useFridgeEl = document.getElementById('use-fridge');
+        const useFridge = Boolean(useFridgeEl && useFridgeEl.checked);
+        const usableFridgeCount = getUsableFridgeItems().length;
+        if (!customIngredients && !(useFridge && usableFridgeCount > 0)) return; // 没有食材不计算
         
         const peopleNum = parseInt(document.getElementById('people-slider').value);
         const appetite = parseFloat(document.getElementById('appetite-slider').value);
@@ -661,7 +955,7 @@ function updateImpactRealtime() {
         if (resultDiv.style.display === 'none') return;
         
         try {
-            // 🔑 关键修复：调用专门的环保计算API，而不是重新生成食谱
+            // 🔑 关键修复：调用专门的环保计算API，并同步传递 use_fridge
             const response = await fetch('/api/calculate_impact', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -669,7 +963,8 @@ function updateImpactRealtime() {
                     custom_ingredients: customIngredients,
                     people_num: peopleNum,
                     appetite: appetite,
-                    meal_type: mealType  // 🔑 新增：传递用餐类型
+                    meal_type: mealType,
+                    use_fridge: useFridge
                 })
             });
             
@@ -700,27 +995,47 @@ async function* readSSEStream(response) {
     const decoder = new TextDecoder();
     let buffer = '';
 
-    while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        // 保留最后一个不完整的行
-        buffer = lines.pop() || '';
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split('\n');
+            // 保留最后一个不完整的行
+            buffer = lines.pop() || '';
 
-        for (const line of lines) {
-            const trimmed = line.trim();
-            if (trimmed.startsWith('data: ')) {
-                const dataStr = trimmed.slice(6);
-                if (dataStr === '[DONE]') return;
-                try {
-                    yield JSON.parse(dataStr);
-                } catch (e) {
-                    // 跳过解析失败的行
+            for (const line of lines) {
+                const trimmed = line.trim();
+                if (trimmed.startsWith('data: ')) {
+                    const dataStr = trimmed.slice(6);
+                    if (dataStr === '[DONE]') return;
+                    try {
+                        yield JSON.parse(dataStr);
+                    } catch (e) {
+                        // 跳过解析失败的行
+                    }
                 }
             }
         }
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+            for (const line of buffer.split('\n')) {
+                const trimmed = line.trim();
+                if (trimmed.startsWith('data: ')) {
+                    const dataStr = trimmed.slice(6);
+                    if (dataStr === '[DONE]') return;
+                    try {
+                        yield JSON.parse(dataStr);
+                    } catch (e) {
+                        // 跳过解析失败的行
+                    }
+                }
+            }
+        }
+    } finally {
+        try { await reader.cancel(); } catch (_) {}
+        try { reader.releaseLock(); } catch (_) {}
     }
 }
 
@@ -734,8 +1049,13 @@ async function generateRecipe() {
     }
 
     const customIngredients = document.getElementById('custom-ingredients').value.trim();
-    if (!customIngredients) {
-        showToast(window.i18n ? window.i18n.t('common.ingredient_required') : '请至少输入一种食材');
+    const useFridge = document.getElementById('use-fridge').checked;
+    const usableFridgeItems = getUsableFridgeItems();
+    if (!customIngredients && !(useFridge && usableFridgeItems.length > 0)) {
+        const msg = useFridge
+            ? (window.i18n ? window.i18n.t('recipe.fridge_empty_required') : '冰箱暂无可用食材，请先输入食材或在「冰箱」中添加')
+            : (window.i18n ? window.i18n.t('common.ingredient_required') : '请至少输入一种食材');
+        showToast(msg);
         return;
     }
 
@@ -754,7 +1074,18 @@ async function generateRecipe() {
     const peopleNum = parseInt(document.getElementById('people-slider').value);
     const mealType = document.querySelector('input[name="meal-type"]:checked').value;
     const appetite = parseFloat(document.getElementById('appetite-slider').value);
-    const useFridge = document.getElementById('use-fridge').checked;
+    const fridgeUsedBanner = document.getElementById('recipe-fridge-used-banner');
+    if (fridgeUsedBanner) {
+        if (useFridge && usableFridgeItems.length > 0) {
+            const previewNames = usableFridgeItems.slice(0, 6).map((it) => it.name).join('、');
+            const prefix = window.i18n ? window.i18n.t('recipe.fridge_used_prefix') : '已联动冰箱库存：';
+            fridgeUsedBanner.textContent = `${prefix}${previewNames}`;
+            fridgeUsedBanner.hidden = false;
+        } else {
+            fridgeUsedBanner.hidden = true;
+            fridgeUsedBanner.textContent = '';
+        }
+    }
 
     isGenerating = true;
     const btn = document.getElementById('generate-btn');
@@ -771,6 +1102,7 @@ async function generateRecipe() {
 
     let fullContent = '';
     let recipeImpact = null;  // 🔑 暂存环保数据，延迟到按钮恢复后处理
+    let usedFridgeFromStream = [];
 
     try {
         const currentLanguage = window.i18n ? window.i18n.getCurrentLanguage() : 'zh-CN';
@@ -815,6 +1147,19 @@ async function generateRecipe() {
                     document.getElementById('impact-waste').textContent = `${data.impact.food_waste} g`;
                     document.getElementById('impact-water').textContent = `${data.impact.water} L`;
                     document.getElementById('impact-co2').textContent = `${data.impact.carbon} g`;
+                }
+                if (Array.isArray(data.fridge_used)) {
+                    usedFridgeFromStream = data.fridge_used;
+                }
+                if (fridgeUsedBanner) {
+                    if (usedFridgeFromStream.length > 0) {
+                        const prefix = window.i18n ? window.i18n.t('recipe.fridge_used_prefix') : '已联动冰箱库存：';
+                        fridgeUsedBanner.textContent = `${prefix}${usedFridgeFromStream.join('、')}`;
+                        fridgeUsedBanner.hidden = false;
+                    } else {
+                        fridgeUsedBanner.hidden = true;
+                        fridgeUsedBanner.textContent = '';
+                    }
                 }
             } else if (data.content) {
                 // 流式追加内容
@@ -863,15 +1208,23 @@ async function generateRecipe() {
             document.getElementById('recipe-result').scrollIntoView({ behavior: 'smooth' });
 
             const currentMealCount = (appData.generation_count || 0) + 1;
+            const effectiveIngredients = [
+                customIngredients,
+                ...(useFridge
+                    ? (usedFridgeFromStream.length > 0
+                        ? usedFridgeFromStream
+                        : usableFridgeItems.slice(0, 6).map((it) => it.name))
+                    : [])
+            ].filter(Boolean).join(', ');
             let intakeSaved = false;
 
             if (currentMealCount <= 2) {
                 const msgTemplate = window.i18n ? window.i18n.t('common.meal_generated_auto_intake') : '📝 第{num}餐食谱生成，正在自动录入摄入数据...';
                 showToast(msgTemplate.replace('{num}', currentMealCount));
-                intakeSaved = await autoIntakeOnly(customIngredients, peopleNum, currentMealCount, appetite);
+                intakeSaved = await autoIntakeOnly(effectiveIngredients, peopleNum, currentMealCount, appetite);
             } else {
                 showToast(window.i18n ? window.i18n.t('common.auto_intake_progress') : '🎉 第3餐食谱生成，正在自动录入并执行营养评估...');
-                intakeSaved = await autoIntakeAndAssess(customIngredients, peopleNum, appetite);
+                intakeSaved = await autoIntakeAndAssess(effectiveIngredients, peopleNum, appetite);
             }
 
             if (intakeSaved) {
@@ -1535,6 +1888,33 @@ function askQuickQuestion(questionKey) {
     sendChat();
 }
 
+// 轻缓轮播 AI 提问好奇心占位词（聚焦/输入/隐藏/减少动效时自动暂停）
+let chatPlaceholderTimer = null;
+let chatPlaceholderIndex = 0;
+
+function initChatPlaceholderRotator() {
+    if (chatPlaceholderTimer) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const keys = [
+        'chat.placeholder_rotate_1',
+        'chat.placeholder_rotate_2',
+        'chat.placeholder_rotate_3',
+        'chat.placeholder_rotate_4'
+    ];
+    chatPlaceholderTimer = setInterval(() => {
+        if (document.hidden) return;
+        const input = document.getElementById('chat-input');
+        if (!input || document.activeElement === input || input.value.trim()) return;
+        const page = document.getElementById('page-chat');
+        if (!page || !page.classList.contains('active')) return;
+        chatPlaceholderIndex = (chatPlaceholderIndex + 1) % keys.length;
+        const nextText = window.i18n ? window.i18n.t(keys[chatPlaceholderIndex]) : '';
+        if (nextText && nextText !== keys[chatPlaceholderIndex]) {
+            input.placeholder = nextText;
+        }
+    }, 4500);
+}
+
 async function sendChat() {
     const input = document.getElementById('chat-input');
     const message = input.value.trim();
@@ -1992,9 +2372,16 @@ async function generateDailyRecommendation(options = {}) {
             }
             if (data.done) {
                 fullContent = data.full_content || data.content || fullContent;
-                contentDiv.innerHTML = formatMarkdown(fullContent);
-                const msg = window.i18n ? window.i18n.t('common.daily_rec_generated') : '✅ 明日推荐生成成功';
-                showToast(msg);
+                const isAiErrorText = /^(?:❌\s*)?(?:AI 生成失败|AI generation failed)/i.test(String(fullContent || '').trim());
+                if (isAiErrorText) {
+                    contentDiv.innerHTML = `<span style="color: var(--danger);">${escapeHtml(fullContent)}</span>`;
+                    const errMsg = window.i18n ? window.i18n.t('common.ai_service_error') : 'AI 服务暂时不可用，请稍后重试';
+                    showToast(errMsg);
+                } else {
+                    contentDiv.innerHTML = formatMarkdown(fullContent);
+                    const msg = window.i18n ? window.i18n.t('common.daily_rec_generated') : '✅ 明日推荐生成成功';
+                    showToast(msg);
+                }
                 setTimeout(() => {
                     resultContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }, 100);
@@ -2407,203 +2794,245 @@ let selectedImageFile = null;
 let recognizedIngredients = '';
 
 function openImageRecognition() {
-    document.getElementById('image-recognition-modal').style.display = 'flex';
+    const modal = document.getElementById('image-recognition-modal');
+    if (!modal) return;
+    modal.style.display = 'flex';
     resetImageRecognitionUI();
 }
 
 function closeImageRecognitionModal() {
-    document.getElementById('image-recognition-modal').style.display = 'none';
+    const modal = document.getElementById('image-recognition-modal');
+    if (!modal) return;
+    modal.style.display = 'none';
+    const overlay = document.getElementById('camera-overlay');
+    if (overlay) overlay.remove();
+}
+
+function setRecognizeBtnLabel(text) {
+    const label = document.getElementById('recognize-btn-label');
+    if (label) label.textContent = text;
+}
+
+function setCameraShotLabel(text) {
+    const label = document.getElementById('camera-shot-label');
+    if (label) label.textContent = text;
+}
+
+function renderImageDropzoneEmpty() {
+    const area = document.getElementById('image-preview-area');
+    if (!area) return;
+    area.classList.remove('is-dragover');
+    const title = window.i18n ? window.i18n.t('camera.upload_hint') : '点击上传或拖拽图片到此处';
+    const hint = window.i18n ? window.i18n.t('camera.format_hint') : '支持 JPG、PNG、WebP 格式';
+    area.innerHTML = `
+        <div class="fg-camera-empty">
+            <span class="fg-camera-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2 2 0 0 1 6 6.5h2.2l1.2-2h5.2l1.2 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9Z"/><circle cx="12" cy="12.8" r="3.3"/></svg></span>
+            <div class="fg-camera-empty-title"></div>
+            <div class="fg-camera-empty-hint"></div>
+        </div>
+    `;
+    const titleEl = area.querySelector('.fg-camera-empty-title');
+    const hintEl = area.querySelector('.fg-camera-empty-hint');
+    if (titleEl) titleEl.textContent = title;
+    if (hintEl) hintEl.textContent = hint;
+}
+
+function triggerImageUpload() {
+    if (document.getElementById('camera-overlay')) return;
+    const input = document.getElementById('image-upload-input');
+    if (input) input.click();
+}
+
+function initImageRecognitionDropzone() {
+    const area = document.getElementById('image-preview-area');
+    if (!area) return;
+    area.addEventListener('dragover', (e) => {
+        if (document.getElementById('camera-overlay')) return;
+        e.preventDefault();
+        area.classList.add('is-dragover');
+    });
+    area.addEventListener('dragleave', () => area.classList.remove('is-dragover'));
+    area.addEventListener('drop', (e) => {
+        if (document.getElementById('camera-overlay')) return;
+        e.preventDefault();
+        area.classList.remove('is-dragover');
+        const files = e.dataTransfer ? e.dataTransfer.files : null;
+        if (files && files.length) handleImageFile(files[0]);
+    });
+    area.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            triggerImageUpload();
+        }
+    });
+    window.addEventListener('languageChanged', () => {
+        const empty = area.querySelector('.fg-camera-empty');
+        if (!empty) return;
+        const titleEl = area.querySelector('.fg-camera-empty-title');
+        const hintEl = area.querySelector('.fg-camera-empty-hint');
+        if (titleEl && window.i18n) titleEl.textContent = window.i18n.t('camera.upload_hint');
+        if (hintEl && window.i18n) hintEl.textContent = window.i18n.t('camera.format_hint');
+    });
 }
 
 function resetImageRecognitionUI() {
     selectedImageFile = null;
     recognizedIngredients = '';
-    const uploadHintTitle = window.i18n ? window.i18n.t('camera.upload_hint') : '点击上传或拖拽图片到此处';
-    document.getElementById('image-preview-area').innerHTML = `
-        <div style="text-align: center; color: var(--text-secondary);">
-            <div style="font-size: 60px; margin-bottom: 10px;">📷</div>
-            <div>${uploadHintTitle}</div>
-        </div>
-    `;
-    document.getElementById('recognition-result').style.display = 'none';
-    document.getElementById('recognize-btn').disabled = false;
-    const recognizeBtnText = window.i18n ? window.i18n.t('camera.start_recognition') : '🔍 开始识别';
-    document.getElementById('recognize-btn').innerHTML = recognizeBtnText;
+    renderImageDropzoneEmpty();
+    const resultEl = document.getElementById('recognition-result');
+    if (resultEl) resultEl.style.display = 'none';
+    const btn = document.getElementById('recognize-btn');
+    if (btn) {
+        btn.disabled = false;
+        btn.classList.remove('is-busy');
+    }
+    setRecognizeBtnLabel(window.i18n ? window.i18n.t('camera.start_recognition') : '开始识别');
+    setCameraShotLabel(window.i18n ? window.i18n.t('camera.take_photo') : '拍照');
 }
 
 // 🆕 确认并录入识别到的食材
 async function confirmRecognizedIngredients() {
     const ingredientsInput = document.getElementById('recognized-ingredients-input');
     if (!ingredientsInput) {
-        const msg = window.i18n ? window.i18n.t('common.input_box_not_found') : '❌ 未找到食材输入框';
+        const msg = window.i18n ? window.i18n.t('common.input_box_not_found') : '未找到食材输入框';
         showToast(msg);
         return;
     }
-    
+
     const ingredientsText = ingredientsInput.value.trim();
     if (!ingredientsText) {
-        const msg = window.i18n ? window.i18n.t('common.query_input_required') : '❌ 请输入食材名称';
+        const msg = window.i18n ? window.i18n.t('common.query_input_required') : '请输入食材名称';
         showToast(msg);
         return;
     }
-    
+
     console.log('\n✅ [用户确认] 开始录入摄入数据');
     console.log('   食材列表:', ingredientsText);
-    
+
     // 获取当前人数（默认3人）
     const peopleNum = parseInt(document.getElementById('people-num')?.value) || 3;
-    
+
     try {
         // 调用自动录入函数
         await autoIntakeOnly(ingredientsText, peopleNum, 1, 1.0);
         console.log('   ✅ 自动录入完成');
-        const msg = window.i18n ? window.i18n.t('common.operation_success') : '✅ 识别并录入成功！';
+        const msg = window.i18n ? window.i18n.t('common.operation_success') : '识别并录入成功！';
         showToast(msg);
-        
+
         // 关闭模态框
         setTimeout(() => {
             closeImageRecognitionModal();
         }, 1500);
     } catch (error) {
         console.error('   ❌ 自动录入失败:', error);
-        const errorMsg = window.i18n ? window.i18n.t('common.intake_save_failed') : '❌ 录入失败';
+        const errorMsg = window.i18n ? window.i18n.t('common.intake_save_failed') : '录入失败';
         showToast(errorMsg + ': ' + error.message);
     }
 }
 
-function handleImageUpload(event) {
-    const file = event.target.files[0];
+function handleImageFile(file) {
     if (!file) return;
-
     if (!file.type.startsWith('image/')) {
-        const msg = window.i18n ? window.i18n.t('common.please_select_image') : '❌ 请选择图片文件';
+        const msg = window.i18n ? window.i18n.t('common.please_select_image') : '请选择图片文件';
         showToast(msg);
         return;
     }
 
     selectedImageFile = file;
-    
-    // 显示预览
     const reader = new FileReader();
     reader.onload = function(e) {
-        const img = new Image();
-        img.onload = function() {
-            const previewArea = document.getElementById('image-preview-area');
-            previewArea.innerHTML = `
-                <img src="${e.target.result}" style="max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px;">
-            `;
-        };
-        img.src = e.target.result;
+        const previewArea = document.getElementById('image-preview-area');
+        if (!previewArea) return;
+        previewArea.innerHTML = `<img class="fg-camera-preview-img" alt="" src="${e.target.result}">`;
     };
     reader.readAsDataURL(file);
-    
-    const msg = window.i18n ? window.i18n.t('common.image_loaded') : '✅ 图片已加载';
+
+    const msg = window.i18n ? window.i18n.t('common.image_loaded') : '图片已加载';
     showToast(msg);
 }
 
+function handleImageUpload(event) {
+    const input = event.target;
+    const file = input.files && input.files[0];
+    if (!file) return;
+    handleImageFile(file);
+    input.value = '';
+}
+
 function takePhotoWithCamera() {
-    // 使用 HTML5 getUserMedia API
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        const msg = window.i18n ? window.i18n.t('common.camera_access_denied') : '❌ 您的浏览器不支持摄像头功能';
+        const msg = window.i18n ? window.i18n.t('common.camera_access_denied') : '您的浏览器不支持摄像头功能';
         showToast(msg);
         return;
     }
 
     navigator.mediaDevices.getUserMedia({ video: true })
         .then(stream => {
-            // 创建视频元素
             const video = document.createElement('video');
             video.autoplay = true;
+            video.playsInline = true;
             video.srcObject = stream;
-            video.style.cssText = 'max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px;';
-            
-            // 替换预览区域为视频流
+            video.className = 'fg-camera-preview-media';
+
             const previewArea = document.getElementById('image-preview-area');
             previewArea.innerHTML = '';
             previewArea.appendChild(video);
-            
-            // 修改按钮状态：禁用选择图片和开始识别，突出拍照按钮
+
+            // 取景态：禁用其它两个操作，仅保留快门
             const uploadBtn = document.querySelector('#image-recognition-modal .btn[onclick*="image-upload-input"]');
             const recognizeBtn = document.getElementById('recognize-btn');
             const cameraBtn = document.querySelector('#image-recognition-modal .btn[onclick*="takePhotoWithCamera"]');
-            
+
             if (uploadBtn) uploadBtn.disabled = true;
             if (recognizeBtn) recognizeBtn.disabled = true;
             if (cameraBtn) {
                 cameraBtn.disabled = true;
-                const takingPhotoText = window.i18n ? window.i18n.t('camera.taking_photo') : '拍照中...';
-                cameraBtn.innerHTML = '<span></span><span>' + takingPhotoText + '</span>';
-                cameraBtn.classList.add('recording');
+                setCameraShotLabel(window.i18n ? window.i18n.t('camera.taking_photo') : '拍照中...');
             }
-            
-            // 创建拍照按钮覆盖层（在视频上方）
+
             const overlay = document.createElement('div');
             overlay.id = 'camera-overlay';
-            overlay.style.cssText = 'position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,0.5); padding: 20px; display: flex; justify-content: center; z-index: 10;';
-            
+            overlay.className = 'fg-camera-capture-layer';
+
             const captureBtn = document.createElement('button');
-            captureBtn.className = 'btn btn-primary';
-            const captureBtnText = window.i18n ? window.i18n.t('camera.capture_button') : '📸 拍照';
-            captureBtn.innerHTML = captureBtnText;
-            captureBtn.style.cssText = 'width: 200px; height: 60px; font-size: 20px; border-radius: 30px; animation: pulse 1.5s infinite;';
-            
-            // 添加脉冲动画
-            const style = document.createElement('style');
-            style.textContent = `
-                @keyframes pulse {
-                    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255,140,66,0.7); }
-                    50% { transform: scale(1.05); box-shadow: 0 0 0 10px rgba(255,140,66,0); }
-                }
-            `;
-            document.head.appendChild(style);
-            
+            captureBtn.type = 'button';
+            captureBtn.className = 'fg-camera-shutter';
+            captureBtn.setAttribute('aria-label', window.i18n ? window.i18n.t('camera.capture_button') : '拍照');
+            captureBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A2 2 0 0 1 6 6.5h2.2l1.2-2h5.2l1.2 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9Z"/><circle cx="12" cy="12.8" r="3.3"/></svg>';
+
             overlay.appendChild(captureBtn);
             previewArea.style.position = 'relative';
             previewArea.appendChild(overlay);
-            
+
+            const cleanupStream = () => {
+                stream.getTracks().forEach(track => track.stop());
+                const overlayEl = document.getElementById('camera-overlay');
+                if (overlayEl) overlayEl.remove();
+                if (uploadBtn) uploadBtn.disabled = false;
+                if (recognizeBtn) recognizeBtn.disabled = false;
+                if (cameraBtn) cameraBtn.disabled = false;
+                setCameraShotLabel(window.i18n ? window.i18n.t('camera.take_photo') : '拍照');
+            };
+
             captureBtn.onclick = function() {
-                // 创建 canvas 捕获当前帧
                 const canvas = document.createElement('canvas');
                 canvas.width = video.videoWidth;
                 canvas.height = video.videoHeight;
                 const ctx = canvas.getContext('2d');
                 ctx.drawImage(video, 0, 0);
-                
-                // 转换为 blob
                 canvas.toBlob(blob => {
                     selectedImageFile = new File([blob], 'photo.jpg', { type: 'image/jpeg' });
-                    
-                    // 停止视频流
-                    stream.getTracks().forEach(track => track.stop());
-                    
-                    // 移除覆盖层
-                    const overlayEl = document.getElementById('camera-overlay');
-                    if (overlayEl) overlayEl.remove();
-                    
-                    // 显示捕获的图片
+                    cleanupStream();
                     const imgUrl = URL.createObjectURL(blob);
-                    previewArea.innerHTML = `
-                        <img src="${imgUrl}" style="max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px;">
-                    `;
-                    
-                    // 恢复按钮状态
-                    if (uploadBtn) uploadBtn.disabled = false;
-                    if (recognizeBtn) recognizeBtn.disabled = false;
-                    if (cameraBtn) {
-                        cameraBtn.disabled = false;
-                        const takePhotoText = window.i18n ? window.i18n.t('camera.take_photo_button') : '📷 拍照';
-                        cameraBtn.innerHTML = takePhotoText;
-                        cameraBtn.classList.remove('recording');
-                    }
-                    
-                    const msg = window.i18n ? window.i18n.t('common.photo_taken') : '✅ 照片已拍摄';
+                    previewArea.innerHTML = `<img class="fg-camera-preview-img" alt="" src="${imgUrl}">`;
+                    const msg = window.i18n ? window.i18n.t('common.photo_taken') : '照片已拍摄';
                     showToast(msg);
                 }, 'image/jpeg', 0.85);
             };
         })
         .catch(err => {
             console.error('摄像头访问失败:', err);
-            const msg = window.i18n ? window.i18n.t('common.camera_access_denied') : '❌ 无法访问摄像头，请检查权限设置';
+            const msg = window.i18n ? window.i18n.t('common.camera_access_denied') : '无法访问摄像头，请检查权限设置';
             showToast(msg);
         });
 }
@@ -2617,8 +3046,9 @@ async function recognizeImage() {
 
     const btn = document.getElementById('recognize-btn');
     btn.disabled = true;
+    btn.classList.add('is-busy');
     const recognizingText = window.i18n ? window.i18n.t('common.ai_recognizing') : 'AI 识别中...';
-    btn.innerHTML = '<span class="loading"></span> ' + recognizingText;
+    setRecognizeBtnLabel(recognizingText);
 
     // 将图片转换为 base64
     const reader = new FileReader();
@@ -2674,8 +3104,9 @@ async function recognizeImage() {
         } finally {
             // 🔑 修复：按钮在 fetch 完成后再恢复
             btn.disabled = false;
-            const btnText = window.i18n ? window.i18n.t('camera.recognize_button') : '🔍 开始识别';
-            btn.innerHTML = btnText;
+            btn.classList.remove('is-busy');
+            const btnText = window.i18n ? window.i18n.t('camera.start_recognition') : '开始识别';
+            setRecognizeBtnLabel(btnText);
         }
     };
     reader.readAsDataURL(selectedImageFile);

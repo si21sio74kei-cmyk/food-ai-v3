@@ -313,7 +313,6 @@ def _sse_response(generator, done_data=None):
         headers={
             'Cache-Control': 'no-cache',
             'X-Accel-Buffering': 'no',
-            'Connection': 'keep-alive'
         }
     )
 

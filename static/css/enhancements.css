@@ -11,58 +11,69 @@
 
 [data-theme="dark"] {
     color-scheme: dark;
-    --primary:          #6FC98F;
-    --primary-light:    #8EDBAA;
-    --primary-strong:   #56B57C;
-    --primary-soft:     rgba(111, 201, 143, 0.16);
+    /* —— 极净曜石深黑 × 亮薄荷翡翠（Linear / Apple Fitness+ 清冷质感，零杂色）—— */
+    --primary:           #34D399;
+    --primary-light:     #6EE7B7;
+    --primary-strong:    #10B981;
+    --primary-soft:      rgba(52, 211, 153, 0.14);
 
-    --secondary:        #F0A560;
-    --secondary-light:  #F5BC85;
-    --accent:           #F5A84E;
-    --earth:            #C9A87C;
+    --secondary:         #2DD4BF;
+    --secondary-light:   #5EEAD4;
+    --accent:            #34D399;
+    --gold:              #2DD4BF;
+    --earth:             #6B857D;
 
-    --bg:               #0F1511;
-    --bg-wash-a:        rgba(111, 201, 143, 0.06);
-    --bg-wash-b:        rgba(240, 165, 96, 0.06);
-    --card-bg:          #17201A;
-    --card-bg-warm:     #17201A;
-    --card-bg-muted:    #131B16;
-    --surface-hover:    #1F2A23;
+    --craving:           #FB923C;
+    --craving-light:     #FDBA74;
+    --craving-soft:      rgba(251, 146, 60, 0.14);
+    --craving-border:    rgba(251, 146, 60, 0.28);
+    --craving-ink:       #FDBA74;
 
-    --container-green:   #1B3025;
-    --on-container-green:#A9E0BC;
-    --container-blue:    #16283B;
-    --on-container-blue: #A3CCEF;
-    --container-orange:  #3A2915;
-    --on-container-orange:#F5C596;
-    --container-red:     #3B1F1B;
-    --on-container-red:  #F5AE9F;
+    --bg:                #090D0C;
+    --bg-strong:         #060908;
+    --bg-wash-a:         rgba(52, 211, 153, 0.08);
+    --bg-wash-b:         rgba(45, 212, 191, 0.07);
+    --card-bg:           #111816;
+    --card-bg-warm:      #111816;
+    --card-bg-muted:     #0D1312;
+    --surface-hover:     #18221F;
 
-    --border:           rgba(111, 201, 143, 0.16);
-    --border-strong:    rgba(111, 201, 143, 0.28);
-    --border-focus:     rgba(111, 201, 143, 0.52);
+    /* —— 清冷同色系深色容器 —— */
+    --container-green:   #102620;
+    --on-container-green:#A7F3D0;
+    --container-blue:    #0F232B;
+    --on-container-blue: #99E8F2;
+    --container-orange:  #122624;
+    --on-container-orange:#9CE8DD;
+    --container-red:     #321A1A;
+    --on-container-red:  #FCA5A5;
 
-    --text-primary:     #EAF3EC;
-    --text-secondary:   #C2D0C6;
-    --text-muted:       #93A498;
-    --text-invert:      #101712;
-    --text-on-brand:    #0E1510;
+    --border:            rgba(255, 255, 255, 0.08);
+    --border-strong:     rgba(255, 255, 255, 0.16);
+    --border-focus:      rgba(52, 211, 153, 0.50);
 
-    --danger:  #F07167;
-    --success: #66B57D;
-    --warning: #E9B949;
-    --info:    #7CB0D9;
+    --text-primary:      #F0F5F3;
+    --text-secondary:    #B4C4BE;
+    --text-muted:        #7D918A;
+    --text-invert:       #090D0C;
+    --text-on-brand:     #062019;
 
-    --shadow-sm:    0 1px 2px rgba(0, 0, 0, 0.30), 0 3px 10px rgba(0, 0, 0, 0.22);
-    --shadow:       0 1px 2px rgba(0, 0, 0, 0.30), 0 10px 28px rgba(0, 0, 0, 0.32);
-    --shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.35), 0 16px 40px rgba(0, 0, 0, 0.42);
-    --shadow-lg:    0 24px 70px rgba(0, 0, 0, 0.55);
+    --danger:  #F87171;
+    --success: #34D399;
+    --warning: #FBBF24;
+    --info:    #38BDF8;
+
+    --shadow-sm:    0 1px 2px rgba(0, 0, 0, 0.32), 0 3px 10px rgba(0, 0, 0, 0.24);
+    --shadow:       0 2px 6px rgba(0, 0, 0, 0.34), 0 12px 32px rgba(0, 0, 0, 0.36);
+    --shadow-hover: 0 4px 10px rgba(0, 0, 0, 0.38), 0 18px 42px rgba(0, 0, 0, 0.44);
+    --shadow-lg:    0 24px 68px rgba(0, 0, 0, 0.60);
+    --hairline-highlight: rgba(255, 255, 255, 0.07);
 }
 
 [data-theme="dark"] body {
     background:
-        radial-gradient(900px 420px at 12% -6%, var(--bg-wash-a), transparent 68%),
-        radial-gradient(760px 400px at 96% 4%, var(--bg-wash-b), transparent 70%),
+        radial-gradient(880px 420px at 12% -6%, var(--bg-wash-a), transparent 68%),
+        radial-gradient(760px 400px at 94% 4%, var(--bg-wash-b), transparent 70%),
         var(--bg);
     background-attachment: fixed;
 }
@@ -152,7 +163,7 @@ input[type="checkbox"] {
     justify-content: center;
     cursor: pointer;
     border-radius: 6px;
-    transition: color 180ms ease, background-color 180ms ease;
+    transition: color 180ms var(--ease-out), background-color 180ms var(--ease-out);
 }
 
 .fg-date-icon-btn:hover {
@@ -169,13 +180,13 @@ input[type="checkbox"] {
     cursor: pointer;
 }
 
-/* —— 导航胶囊焦点态：点击不显刺眼蓝框，仅键盘导航显示品牌绿焦点环 —— */
+/* —— 导航胶囊焦点态：仅键盘导航显示品牌绿焦点环 —— */
 .tab-item:focus {
     outline: none;
 }
 
 .tab-item:focus-visible {
-    outline: 2px solid var(--primary);
+    outline: 2px solid var(--border-focus);
     outline-offset: 2px;
 }
 
@@ -272,7 +283,7 @@ input[type="checkbox"] {
     font-family: var(--font-sans);
     cursor: pointer;
     text-align: left;
-    transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, background var(--dur-fast) ease;
+    transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
 }
 
 .fg-select-trigger:hover {
@@ -348,7 +359,7 @@ input[type="checkbox"] {
     font-family: var(--font-sans);
     text-align: left;
     cursor: pointer;
-    transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .fg-select-option:hover {

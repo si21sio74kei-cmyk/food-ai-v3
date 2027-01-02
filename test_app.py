@@ -878,11 +878,12 @@ class TestFoodGuardianAI(unittest.TestCase):
 
         captured = {}
 
-        def fake_ai(prompt, **kwargs):
+        def fake_stream(prompt):
             captured['prompt'] = prompt
-            return {'success': True, 'content': '明日推荐OK', 'error': None}
+            yield '明日推荐'
+            yield 'OK'
 
-        with patch('food_guardian_ai_2.call_ai_api', side_effect=fake_ai):
+        with patch('food_guardian_ai_2.call_ai_api_stream', side_effect=fake_stream):
             resp = client.post('/api/generate_daily_recommendation_stream',
                                json={'language': 'zh-CN'})
         self._assert_sse(resp)
@@ -942,6 +943,198 @@ class TestFoodGuardianAI(unittest.TestCase):
             'message': 'test', 'language': 'zh-CN'
         })
         self.assertFalse(resp.get_json()['success'])
+
+    def test_recipe_fridge_only_generation_prioritizes_expiring_and_skips_expired(self):
+        """只勾选冰箱库存、不填自定义食材时可直接生成食谱，临期优先且自动跳过已过期食材"""
+        from datetime import timedelta
+        from fgai.config import now_china
+        client = self._create_client()
+        today = now_china().date()
+        client.post('/api/fridge/add', json={
+            'name': '新鲜西兰花',
+            'quantity': 300,
+            'expiry_date': (today + timedelta(days=10)).isoformat(),
+        })
+        client.post('/api/fridge/add', json={
+            'name': '过期牛奶',
+            'quantity': 250,
+            'expiry_date': (today - timedelta(days=1)).isoformat(),
+        })
+        client.post('/api/fridge/add', json={
+            'name': '临期番茄',
+            'quantity': 500,
+            'expiry_date': (today + timedelta(days=1)).isoformat(),
+        })
+
+        captured = {}
+
+        def fake_ai(prompt, api_type="auto"):
+            captured['prompt'] = prompt
+            return {'success': True, 'content': '【菜名】番茄烩西兰花\n【用料清单】\n- 【冰箱库存】临期番茄: 200克'}
+
+        with patch('food_guardian_ai_2.call_ai_api', side_effect=fake_ai):
+            resp = client.post('/api/generate_recipe', json={
+                'custom_ingredients': '',
+                'people_num': 2,
+                'meal_type': 'home',
+                'appetite': 1.0,
+                'use_fridge': True,
+                'language': 'zh-CN',
+            })
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        self.assertTrue(body['success'])
+        self.assertEqual(body['fridge_used'], ['临期番茄', '新鲜西兰花'])
+        self.assertIn('临期番茄', captured['prompt'])
+        self.assertIn('新鲜西兰花', captured['prompt'])
+        self.assertNotIn('过期牛奶', captured['prompt'])
+
+    def test_recipe_stream_fridge_linkage_dedupes_and_splits_chinese_punctuation(self):
+        """流式食谱生成支持中文顿号/逗号拆词、去重且在 done 事件中返回实际引用的冰箱食材"""
+        client = self._create_client()
+        client.post('/api/fridge/add', json={'name': '番茄', 'quantity': 400})
+        client.post('/api/fridge/add', json={'name': '鸡蛋', 'quantity': 200})
+
+        captured = {}
+
+        def fake_stream(prompt):
+            captured['prompt'] = prompt
+            yield '=== 菜品 1 ===\n'
+            yield '【菜名】番茄土豆炖牛腩配滑蛋'
+
+        with patch('food_guardian_ai_2.call_ai_api_stream', side_effect=fake_stream):
+            resp = client.post('/api/generate_recipe_stream', json={
+                'custom_ingredients': '番茄、土豆，牛肉',
+                'people_num': 3,
+                'meal_type': 'home',
+                'appetite': 1.0,
+                'use_fridge': True,
+                'language': 'zh-CN',
+            })
+        self.assertEqual(resp.status_code, 200)
+        raw_text = resp.get_data(as_text=True)
+        done_payload = None
+        for line in raw_text.splitlines():
+            if line.startswith('data: ') and line[6:] != '[DONE]':
+                obj = json.loads(line[6:])
+                if obj.get('done'):
+                    done_payload = obj
+        self.assertIsNotNone(done_payload)
+        self.assertEqual(done_payload['fridge_used'], ['番茄', '鸡蛋'])
+        expected_impact = fga.calculate_impact(['番茄', '土豆', '牛肉', '鸡蛋'], 3, 1.0, 'home')
+        self.assertEqual(done_payload['impact'], expected_impact)
+        self.assertIn('番茄、土豆、牛肉', captured['prompt'])
+        self.assertIn('鸡蛋', captured['prompt'])
+
+    def test_english_recipe_respects_use_fridge_false(self):
+        """英文食谱在 use_fridge=False 时不应泄漏冰箱库存食材"""
+        client = self._create_client()
+        client.post('/api/fridge/add', json={'name': 'SecretSpinach', 'quantity': 200})
+        from fgai.prompts import build_recipe_prompt
+        prompt = build_recipe_prompt(
+            ['beef'], 2, 'home', 1.0, False, 'en-US',
+            user_ingredients=['beef'], fridge_ingredients=[],
+        )
+        self.assertNotIn('SecretSpinach', prompt)
+        self.assertNotIn('Fridge stock ingredients', prompt)
+
+    def test_calculate_impact_supports_use_fridge(self):
+        """实时环保量化接口支持仅勾选冰箱食材时计算环保收益"""
+        client = self._create_client()
+        client.post('/api/fridge/add', json={'name': '豆腐', 'quantity': 300})
+        client.post('/api/fridge/add', json={'name': '青菜', 'quantity': 250})
+        resp = client.post('/api/calculate_impact', json={
+            'custom_ingredients': '',
+            'people_num': 2,
+            'appetite': 1.0,
+            'meal_type': 'vegetarian',
+            'use_fridge': True,
+        })
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        self.assertTrue(body['success'])
+        self.assertEqual(body['fridge_used'], ['豆腐', '青菜'])
+        self.assertGreater(body['impact']['food_waste'], 0)
+
+    def test_daily_recommendation_stream_excludes_expired_fridge_items(self):
+        """明日推荐流应自动过滤已过期冰箱食材，仅带入未过期可用食材"""
+        from datetime import timedelta
+        from fgai.config import now_china
+        client = self._create_client()
+        today = now_china().date()
+        client.post('/api/fridge/add', json={
+            'name': '可用番茄',
+            'quantity': 400,
+            'expiry_date': (today + timedelta(days=2)).isoformat(),
+        })
+        client.post('/api/fridge/add', json={
+            'name': '已过期酸奶',
+            'quantity': 200,
+            'expiry_date': (today - timedelta(days=1)).isoformat(),
+        })
+        captured = {}
+
+        def fake_stream(prompt):
+            captured['prompt'] = prompt
+            yield '明日推荐：'
+            yield '番茄炒蛋'
+
+        with patch('food_guardian_ai_2.call_ai_api_stream', side_effect=fake_stream):
+            resp = client.post('/api/generate_daily_recommendation_stream', json={
+                'language': 'zh-CN',
+                'people_num': 2,
+                'appetite': 1.0,
+            })
+        self.assertEqual(resp.status_code, 200)
+        _ = resp.get_data(as_text=True)
+        self.assertIn('可用番茄', captured['prompt'])
+        self.assertNotIn('已过期酸奶', captured['prompt'])
+
+    def test_single_group_daily_recommendation_streams_multiple_chunks(self):
+        """单人群明日推荐 SSE 接口必须走真逐字流式（多帧 content），而非一次性吐出整段文本"""
+        client = self._create_client()
+        chunks = ['## 今日总结\n', '蔬菜摄入不足。', '\n## 明日推荐\n1. 清炒西兰花']
+        with patch('food_guardian_ai_2.call_ai_api_stream', return_value=iter(chunks)):
+            resp = client.post('/api/generate_daily_recommendation_stream', json={
+                'language': 'zh-CN',
+                'people_num': 2,
+                'appetite': 1.0,
+            })
+        self.assertEqual(resp.status_code, 200)
+        raw = resp.get_data(as_text=True)
+        content_frames = []
+        done_frame = None
+        for line in raw.splitlines():
+            if line.startswith('data: ') and line[6:] != '[DONE]':
+                obj = json.loads(line[6:])
+                if 'content' in obj:
+                    content_frames.append(obj['content'])
+                if obj.get('done'):
+                    done_frame = obj
+        self.assertEqual(content_frames, chunks)
+        self.assertIsNotNone(done_frame)
+        self.assertEqual(done_frame['full_content'], ''.join(chunks))
+
+    def test_charts_who_targets_match_backend_nutrition_standards(self):
+        """首页 WHO 营养达标环前端阈值必须与 data/un_nutrition_standards.json 100% 一致"""
+        import re as _re
+        base = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(base, 'data', 'un_nutrition_standards.json'), encoding='utf-8') as f:
+            standards = {s['population_group']: s['daily_recommendations'] for s in json.load(f)}
+        with open(os.path.join(base, 'static', 'js', 'charts.js'), encoding='utf-8') as f:
+            charts_js = f.read()
+
+        for group in ('adults', 'teens', 'children', 'elderly'):
+            rec = standards[group]
+            pattern = (
+                rf"{group}:\s*\{{\s*"
+                rf"vegetables:\s*\[{rec['vegetables']['min']},\s*{rec['vegetables']['max']}\],\s*"
+                rf"fruits:\s*\[{rec['fruits']['min']},\s*{rec['fruits']['max']}\],\s*"
+                rf"meat:\s*\[{rec['meat']['min']},\s*{rec['meat']['max']}\],\s*"
+                rf"eggs:\s*\[{rec['eggs']['min']},\s*{rec['eggs']['max']}\]"
+            )
+            self.assertRegex(charts_js, _re.compile(pattern), f'WHO_TARGETS[{group}] 与 un_nutrition_standards.json 不一致')
+        self.assertIn('chinaDateOffset', charts_js, '7 天趋势图应补齐连续 7 个自然日')
 
 
 class TestFrontendMarkup(unittest.TestCase):
@@ -1016,7 +1209,7 @@ class TestFrontendMarkup(unittest.TestCase):
         """食谱页 → 三次生成后的自动评估/明日推荐链路仍在"""
         html = self._read_index()
         self.assertIn('class="automation-panel"', html)
-        self.assertIn('autoIntakeAndAssess(customIngredients, peopleNum, appetite)', html)
+        self.assertIn('autoIntakeAndAssess(effectiveIngredients, peopleNum, appetite)', html)
         self.assertIn('generateDailyRecommendation()', html)
 
     def test_recipe_three_generation_frontend_order(self):
@@ -1028,11 +1221,11 @@ class TestFrontendMarkup(unittest.TestCase):
         self.assertIn("if (appData.generation_date !== today)", generate_block)
         self.assertIn("if ((appData.generation_count || 0) >= 3)", generate_block)
         self.assertIn('if (currentMealCount <= 2)', generate_block)
-        self.assertIn('intakeSaved = await autoIntakeOnly(customIngredients, peopleNum, currentMealCount, appetite);', generate_block)
+        self.assertIn('intakeSaved = await autoIntakeOnly(effectiveIngredients, peopleNum, currentMealCount, appetite);', generate_block)
         self.assertIn('if (intakeSaved)', generate_block)
         self.assertNotIn('appData.generation_count--', generate_block)
         self.assertLess(
-            generate_block.index('intakeSaved = await autoIntakeAndAssess(customIngredients, peopleNum, appetite);'),
+            generate_block.index('intakeSaved = await autoIntakeAndAssess(effectiveIngredients, peopleNum, appetite);'),
             generate_block.index('await generateDailyRecommendation({ peopleNum, appetite });')
         )
 
@@ -1233,7 +1426,8 @@ class TestFrontendMarkup(unittest.TestCase):
         self.assertIn('width: calc(100% - 20px);', html)
         self.assertIn('class="inline-action-row chat-input-row"', html)
         self.assertIn('class="recipe-action-grid"', html)
-        self.assertIn('class="image-action-row"', html)
+        self.assertIn('class="fg-camera-actions"', html)
+        self.assertIn('class="fg-camera-dropzone"', html)
         self.assertIn('flex-direction: column !important;', html)
 
 
@@ -2437,6 +2631,8 @@ class TestFrontendRuntimeLogic(unittest.TestCase):
             'id="fg-logo-piece-b"',
             'id="fg-logo-sprout"',
             'id="fg-logo-spark"',
+            'id="fg-wave-canvas"',
+            'id="fg-card-crest-path"',
             'fg-wave-layer--login',
             'fg-wave-layer--signup',
             'id="fg-confirm-slot"',
@@ -2450,7 +2646,15 @@ class TestFrontendRuntimeLogic(unittest.TestCase):
             'id="fg-page-curtain"',
             'fg-optical-grid',
             'fg-aurora-glow',
-            'fg-curtain-ribbon',
+            'fg-curtain-shimmer',
+            'fg-status-bar',
+            'fg-hero-bento',
+            'fg-craving-strip',
+            'recipe-fridge-preview',
+            'recipe-fridge-used-banner',
+            'fg-chat-prompt-chip',
+            'fraunces-latin.woff2',
+            'manrope-latin.woff2',
             'fg-nav-icon',
             'playFluidColorCurtain',
             'launchVoiceWaveRings',

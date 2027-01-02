@@ -735,9 +735,9 @@ Please respond entirely in English."""
     except Exception as e:
         return f"生成方案时出错:{str(e)}"
 
-def generate_daily_recommendation(user_intake, population_group, fridge_items, language='zh-CN',
-                                  people_num=1, appetite=1.0):
-    """基于今日营养摄入缺口 + 现有食材，生成明日饮食推荐（优先补充不足）"""
+def build_daily_recommendation_prompt(user_intake, population_group, fridge_items, language='zh-CN',
+                                      people_num=1, appetite=1.0):
+    """构建明日饮食推荐 Prompt（供流式与非流式接口复用，按 WHO/膳食指南缺口优先补充）"""
     assessment = nutrition_assessment(user_intake, population_group, language)
     standard = get_nutrition_standard(population_group)
 
@@ -781,7 +781,7 @@ def generate_daily_recommendation(user_intake, population_group, fridge_items, l
     if language == 'en-US':
         deficient_desc = '\n'.join([f"  - ⬇️ {d['name']}: current {d['intake']}g, need {d['gap']}g more to reach minimum" for d in deficient_foods]) if deficient_foods else '  - ✅ All food categories meet standards'
 
-        prompt = f"""You are a professional nutritionist. Based on the user's TODAY intake, generate dietary recommendations for TOMORROW to fill nutrition gaps.
+        return f"""You are a professional nutritionist. Based on the user's TODAY intake, generate dietary recommendations for TOMORROW to fill nutrition gaps.
 
 【Today's Intake vs UN/WHO Recommended Standards】
 Daily reference ranges for {population_group} (WHO healthy-diet principles plus food-based dietary guidelines):
@@ -828,10 +828,10 @@ Actual TODAY intake:
 - Keep each dish suggestion under 60 words
 
 Please respond entirely in English."""
-    else:
-        deficient_desc = '\n'.join([f"  - ⬇️ {d['name']}: 当前{d['intake']}g, 还差{d['gap']}g 达到最低推荐量" for d in deficient_foods]) if deficient_foods else '  - ✅ 所有食物类别均达标'
 
-        prompt = f"""你是一位专业营养师。请根据用户**今日**的营养摄入情况，生成**明日**的饮食推荐，以弥补营养缺口。
+    deficient_desc = '\n'.join([f"  - ⬇️ {d['name']}: 当前{d['intake']}g, 还差{d['gap']}g 达到最低推荐量" for d in deficient_foods]) if deficient_foods else '  - ✅ 所有食物类别均达标'
+
+    return f"""你是一位专业营养师。请根据用户**今日**的营养摄入情况，生成**明日**的饮食推荐，以弥补营养缺口。
 
 【今日摄入 vs 饮食参考框架】
 {population_group}的每日参考范围（WHO 健康饮食原则 + 食物膳食指南）:
@@ -878,6 +878,15 @@ Please respond entirely in English."""
 - 每条建议控制在60字以内
 - 请全程使用中文回答，除必要的单位和专有名词外不要夹杂英文"""
 
+
+def generate_daily_recommendation(user_intake, population_group, fridge_items, language='zh-CN',
+                                  people_num=1, appetite=1.0):
+    """基于今日营养摄入缺口 + 现有食材，生成明日饮食推荐（非流式兼容入口）"""
+    prompt = build_daily_recommendation_prompt(
+        user_intake, population_group, fridge_items, language,
+        people_num=people_num, appetite=appetite,
+    )
+
     try:
         api_result = rt('call_ai_api', call_ai_api)(prompt, api_type="auto")
         if api_result['success']:
@@ -895,6 +904,7 @@ Please respond entirely in English."""
 
 
 __all__ = [
+    'build_daily_recommendation_prompt',
     'generate_daily_recommendation',
     'generate_multi_group_nutrition_report',
     'generate_nutrition_report',

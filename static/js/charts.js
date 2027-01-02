@@ -2,11 +2,12 @@
 (function (global) {
   'use strict';
 
+  // 与 data/un_nutrition_standards.json（WHO 健康饮食原则 + FAO 中国居民膳食指南 2022）严格一致
   const WHO_TARGETS = {
     adults: { vegetables: [400, 800], fruits: [200, 400], meat: [50, 150], eggs: [30, 70] },
-    teens: { vegetables: [300, 600], fruits: [150, 350], meat: [50, 120], eggs: [40, 80] },
-    children: { vegetables: [200, 500], fruits: [100, 300], meat: [30, 100], eggs: [30, 60] },
-    elderly: { vegetables: [300, 600], fruits: [150, 300], meat: [40, 100], eggs: [30, 60] },
+    teens: { vegetables: [400, 600], fruits: [200, 350], meat: [80, 150], eggs: [50, 100] },
+    children: { vegetables: [300, 500], fruits: [150, 300], meat: [30, 100], eggs: [25, 75] },
+    elderly: { vegetables: [300, 500], fruits: [150, 300], meat: [30, 100], eggs: [25, 75] },
     all: { vegetables: [400, 800], fruits: [200, 400], meat: [50, 150], eggs: [30, 70] },
   };
 
@@ -155,8 +156,28 @@
       return;
     }
 
-    // Chronological order (oldest -> newest)
-    const ordered = [...lastHistoryCache].reverse();
+    // 构建连续 7 个自然日（中国时区 UTC+8，由远及近）—— 无记录日补 0g，确保时间轴真实等距
+    function chinaDateOffset(daysAgo) {
+      const now = new Date();
+      const chinaMs = now.getTime() + (8 * 60 + now.getTimezoneOffset()) * 60000 - daysAgo * 86400000;
+      return new Date(chinaMs).toISOString().split('T')[0];
+    }
+    const byDate = new Map();
+    lastHistoryCache.forEach((row) => {
+      if (row && row.date) byDate.set(String(row.date), row);
+    });
+    const ordered = [];
+    for (let d = 6; d >= 0; d--) {
+      const dateStr = chinaDateOffset(d);
+      const found = byDate.get(dateStr);
+      ordered.push({
+        date: dateStr,
+        vegetables: found ? (Number(found.vegetables) || 0) : 0,
+        fruits: found ? (Number(found.fruits) || 0) : 0,
+        meat: found ? (Number(found.meat) || 0) : 0,
+        eggs: found ? (Number(found.eggs) || 0) : 0,
+      });
+    }
     const width = 640;
     const height = 220;
     const padL = 44;

@@ -29,10 +29,22 @@ function getFridgeExpiryBadge(item) {
 }
 
 function renderFridgeAlertBanners(inventory) {
+    if (typeof appData !== 'undefined' && appData && Array.isArray(inventory)) {
+        appData.fridge_inventory = inventory;
+    }
+    if (typeof window.syncEditorialStatusBar === 'function') {
+        window.syncEditorialStatusBar();
+    }
+    if (typeof window.renderRecipeFridgeTray === 'function') {
+        window.renderRecipeFridgeTray();
+    }
     const expiring = (inventory || []).filter((it) =>
         ['expired', 'urgent', 'soon'].includes(it.expiry_status) && it.name
     );
-    latestExpiringIngredients = expiring.map((it) => it.name);
+    const cookableExpiring = (inventory || []).filter((it) =>
+        ['urgent', 'soon'].includes(it.expiry_status) && it.name
+    );
+    latestExpiringIngredients = cookableExpiring.map((it) => it.name);
 
     const namesText = expiring.slice(0, 5).map((it) => it.name).join('、');
     const fridgeBanner = document.getElementById('fridge-alert-banner');
@@ -61,7 +73,13 @@ function renderFridgeAlertBanners(inventory) {
 }
 
 function cookExpiringIngredients() {
-    if (!latestExpiringIngredients.length) return;
+    if (!latestExpiringIngredients.length) {
+        const msg = window.i18n
+            ? window.i18n.t('fridge.only_expired_warning')
+            : '冰箱中仅有已过期食材，建议尽快清理，切勿继续烹饪';
+        showToast(msg);
+        return;
+    }
     const input = document.getElementById('custom-ingredients');
     const useFridgeCheckbox = document.getElementById('use-fridge');
     if (input) {
@@ -71,6 +89,9 @@ function cookExpiringIngredients() {
         useFridgeCheckbox.checked = true;
     }
     switchPage('recipes');
+    if (typeof window.renderRecipeFridgeTray === 'function') {
+        window.renderRecipeFridgeTray();
+    }
     if (typeof updateImpactRealtime === 'function') {
         updateImpactRealtime();
     }
@@ -126,8 +147,15 @@ async function loadFridgeItems() {
             const listDiv = document.getElementById('fridge-list');
             if (!listDiv) return;
             if (inventory.length === 0) {
-                const emptyText = window.i18n ? window.i18n.t('fridge.empty_inventory_text') : '暂无食材';
-                listDiv.innerHTML = `<div style="text-align: center; color: var(--text-secondary); padding: 20px;">${escapeHtml(emptyText)}</div>`;
+                const emptyTitle = window.i18n ? window.i18n.t('fridge.empty_inventory_text') : '暂无食材';
+                const emptyHint = window.i18n ? window.i18n.t('fridge.empty_inventory_hint') : '先在上方添加第一样食材，也可以点顶栏相机拍照识别自动入库';
+                listDiv.innerHTML = `
+                    <div class="fg-fridge-empty">
+                        <span class="fg-fridge-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3.4" width="12" height="17.2" rx="2.6"/><path d="M6 10.2h12"/><path d="M9.2 6.4v1.6"/><path d="M9.2 12.8v2"/></svg></span>
+                        <div class="fg-fridge-empty-title">${escapeHtml(emptyTitle)}</div>
+                        <div class="fg-fridge-empty-hint">${escapeHtml(emptyHint)}</div>
+                    </div>
+                `;
             } else {
                 const deleteText = window.i18n ? window.i18n.t('common.delete') : '删除';
                 const priorityOrder = { expired: 0, urgent: 1, soon: 2, fresh: 3, unknown: 4 };

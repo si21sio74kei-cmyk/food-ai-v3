@@ -10,8 +10,9 @@
     <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
     <link rel="icon" type="image/svg+xml" href="/static/icons/brand-logo.svg">
     <link rel="alternate icon" type="image/png" href="/static/icons/icon-192.png">
-    <!-- 字体统一使用系统字体栈（SF Pro / 苹方 / 微软雅黑）：零加载成本、离线可用、
-         跨平台一致，且不依赖外部 CDN（与 CSP 的 self-only 策略保持一致）。 -->
+    <!-- 自托管编辑风字体预加载（Fraunces 光学衬线 + Manrope 几何无衬线，100% 离线且符合 self-only CSP） -->
+    <link rel="preload" href="/static/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/static/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/static/css/main.css">
     <link rel="stylesheet" href="/static/css/enhancements.css">
     <link rel="stylesheet" href="/static/css/auth-stage.css">
@@ -29,7 +30,7 @@
     <script src="/static/js/motion-apple.js"></script>
 </head>
 <body class="senior-friendly" data-page="home">
-    <!-- 7 页专属光学极光氛围层（Apple 精工光学风：弥散极光 + 建筑微点阵 + 纸感微肌理） -->
+    <!-- 7 页专属 Apple 极简光学极光氛围层（双柔光球平滑变色 + 建筑微点阵 + 极细纸感噪点，零杂乱线条） -->
     <div id="fg-ambient-aura" class="fg-ambient-aura" aria-hidden="true">
         <div class="fg-aurora-glow fg-aurora-glow--a"></div>
         <div class="fg-aurora-glow fg-aurora-glow--b"></div>
@@ -37,9 +38,9 @@
         <div class="fg-optical-grain"></div>
     </div>
 
-    <!-- 切页光学微光扫掠层（克制细光带，pointer-events:none 绝不阻断交互） -->
+    <!-- 切页极简光学微光扫掠层（单道柔和色温流光掠过顶栏边缘，绝不遮挡或打断正文阅读） -->
     <div id="fg-page-curtain" class="fg-page-curtain" aria-hidden="true">
-        <div class="fg-curtain-ribbon"></div>
+        <div class="fg-curtain-shimmer"></div>
     </div>
 
     <!-- 顶部导航栏 -->
@@ -60,6 +61,7 @@
             </button>
             <button type="button" class="action-btn" id="auth-btn" onclick="handleAuthButtonClick()" title="账号登录" aria-label="账号登录">
                 <span id="auth-icon" class="fg-icon-slot" aria-hidden="true"><svg class="fg-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 19.6a7.2 7.2 0 0 1 14.4 0"/></svg></span>
+                <span id="auth-initial" class="fg-auth-initial" aria-hidden="true" hidden></span>
                 <span class="fg-auth-dot" aria-hidden="true"></span>
             </button>
             <button type="button" class="action-btn" onclick="openImageRecognition()" data-i18n-title="camera.modal_title" title="拍照识菜" aria-label="拍照识菜">
@@ -75,9 +77,95 @@
     <div class="page-container">
         <!-- 首页 -->
         <div id="page-home" class="page active">
-            <div class="welcome-banner">
-                <div class="welcome-title" data-i18n="home.welcome_title">让每一口都不被浪费</div>
-                <div class="welcome-subtitle" data-i18n="home.welcome_subtitle">智能食谱 + 环保量化,让家庭用餐更绿色</div>
+            <!-- 顶部实时状态胶囊条（一眼掌握身份、人群与冰箱库存） -->
+            <div id="fg-status-bar" class="fg-status-bar" role="region" aria-label="实时状态概览">
+                <div class="fg-status-chips">
+                    <button type="button" id="fg-chip-identity" class="fg-status-chip" onclick="handleAuthButtonClick()">
+                        <span class="fg-status-dot" aria-hidden="true"></span>
+                        <span data-i18n="home.status_identity">当前身份</span>：<strong id="fg-chip-identity-val" data-i18n="home.status_guest">游客模式</strong>
+                    </button>
+                    <span id="fg-chip-population" class="fg-status-chip fg-status-chip--static">
+                        <span data-i18n="home.status_group">人群标签</span>：<strong id="fg-chip-population-val">成年人</strong>
+                    </span>
+                    <button type="button" id="fg-chip-fridge" class="fg-status-chip" onclick="switchPage('fridge')">
+                        <span data-i18n="home.status_fridge">冰箱库存</span>：<strong id="fg-chip-fridge-val">0 项</strong>
+                    </button>
+                </div>
+                <button type="button" id="fg-chip-sync" class="fg-status-sync" onclick="handleAuthButtonClick()">
+                    <span id="fg-chip-sync-label" data-i18n="home.status_sync_cta">登录同步云端数据</span>
+                </button>
+            </div>
+
+            <!-- 编辑风「左文右数」不对称 Bento 英雄区 -->
+            <div class="welcome-banner fg-hero-bento">
+                <div class="fg-hero-main">
+                    <div class="fg-hero-eyebrow" data-i18n="home.hero_eyebrow">FoodGuardian AI · 智慧饮食平台</div>
+                    <div class="welcome-title" data-i18n="home.welcome_title">让每一口都不被浪费</div>
+                    <div class="welcome-subtitle" data-i18n="home.welcome_subtitle">智能食谱 + 环保量化，让家庭用餐更绿色</div>
+                    <div class="fg-hero-actions">
+                        <button type="button" class="fg-hero-cta fg-hero-cta--primary" onclick="switchPage('recipes')" data-i18n="home.hero_cta_recipe">开始生成食谱</button>
+                        <button type="button" class="fg-hero-cta fg-hero-cta--soft" onclick="switchPage('nutrition')" data-i18n="home.hero_cta_nutrition">打开营养分析</button>
+                        <button type="button" class="fg-hero-cta fg-hero-cta--ghost" onclick="switchPage('voice')" data-i18n="home.hero_cta_voice">语音问 AI</button>
+                    </div>
+                </div>
+                <div class="fg-hero-side">
+                    <div class="fg-hero-metrics">
+                        <div class="fg-hero-metric">
+                            <span class="fg-hero-metric-label" data-i18n="home.waste_reduced_label">减少食物浪费</span>
+                            <strong class="fg-hero-metric-val" id="hero-stat-waste">0 g</strong>
+                        </div>
+                        <div class="fg-hero-metric">
+                            <span class="fg-hero-metric-label" data-i18n="home.water_saved_label">节约水资源</span>
+                            <strong class="fg-hero-metric-val" id="hero-stat-water">0 L</strong>
+                        </div>
+                        <div class="fg-hero-metric">
+                            <span class="fg-hero-metric-label" data-i18n="home.co2_reduced_label">减少碳排放</span>
+                            <strong class="fg-hero-metric-val" id="hero-stat-co2">0 g</strong>
+                        </div>
+                    </div>
+                    <div class="fg-hero-caps">
+                        <button type="button" class="fg-hero-cap" onclick="openImageRecognition()" data-i18n="home.hero_cap_vision">视觉识菜</button>
+                        <button type="button" class="fg-hero-cap" onclick="switchPage('voice')" data-i18n="home.hero_cap_voice">声纹交互</button>
+                        <button type="button" class="fg-hero-cap" onclick="handleAuthButtonClick()" data-i18n="home.hero_cap_sync">多端同步</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 食欲灵感 × AI 好奇提问双舱激发条 -->
+            <div id="fg-craving-strip" class="fg-spark-strip" role="region" aria-label="今日开胃灵感与好奇提问">
+                <div class="fg-spark-pod fg-spark-pod--craving">
+                    <div class="fg-spark-head">
+                        <span class="fg-spark-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2c1.8 2.4 4.2 4.3 4.2 7.6a4.2 4.2 0 1 1-8.4 0c0-1.5.6-2.9 1.6-4.1.2 1.2.9 2 1.8 2.3-.5-2 .1-4.1.8-5.8Z"/><path d="M5 19.5h14"/></svg>
+                        </span>
+                        <div>
+                            <div class="fg-spark-title" data-i18n="home.craving_title">今日开胃灵感</div>
+                            <div class="fg-spark-sub" data-i18n="home.craving_subtitle">点一下直达食谱生成器，立刻配好精准份量</div>
+                        </div>
+                    </div>
+                    <div class="fg-spark-chips">
+                        <button type="button" class="fg-spark-chip fg-spark-chip--craving" onclick="tryCravingPreset('home.craving_dish_1_ingredients', 'home')" data-i18n="home.craving_dish_1">番茄滑蛋 · 鲜汁下饭</button>
+                        <button type="button" class="fg-spark-chip fg-spark-chip--craving" onclick="tryCravingPreset('home.craving_dish_2_ingredients', 'healthy')" data-i18n="home.craving_dish_2">蒜蓉西兰花虾仁</button>
+                        <button type="button" class="fg-spark-chip fg-spark-chip--craving" onclick="tryCravingPreset('home.craving_dish_3_ingredients', 'healthy')" data-i18n="home.craving_dish_3">香煎鸡胸配时蔬</button>
+                        <button type="button" class="fg-spark-chip fg-spark-chip--craving" onclick="tryCravingPreset('home.craving_dish_4_ingredients', 'vegetarian')" data-i18n="home.craving_dish_4">鲜菌豆腐暖锅</button>
+                    </div>
+                </div>
+                <div class="fg-spark-pod fg-spark-pod--curiosity">
+                    <div class="fg-spark-head">
+                        <span class="fg-spark-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6A2.5 2.5 0 0 1 16.5 15H10l-4 3.5V15H7.5A2.5 2.5 0 0 1 5 12.5v-6Z"/><path d="M12 7.8v2.6"/><circle cx="12" cy="12.5" r="0.6" fill="currentColor"/></svg>
+                        </span>
+                        <div>
+                            <div class="fg-spark-title" data-i18n="home.curiosity_title">好奇就问 AI 营养师</div>
+                            <div class="fg-spark-sub" data-i18n="home.curiosity_subtitle">一键发问，实时结合营养指南与冰箱库存作答</div>
+                        </div>
+                    </div>
+                    <div class="fg-spark-chips">
+                        <button type="button" class="fg-spark-chip fg-spark-chip--curiosity" onclick="jumpAndAskQuestion('chat.question_overnight_food')" data-i18n="chat.question_overnight_food">隔夜菜加热还能吃吗？</button>
+                        <button type="button" class="fg-spark-chip fg-spark-chip--curiosity" onclick="jumpAndAskQuestion('chat.question_fatloss_dinner')" data-i18n="chat.question_fatloss_dinner">减脂期晚餐怎么吃不饿？</button>
+                        <button type="button" class="fg-spark-chip fg-spark-chip--fridge-ask" onclick="askFridgeSuggestionInChat()" data-i18n="chat.question_fridge_tonight">用我的冰箱库存，今晚做什么好？</button>
+                    </div>
+                </div>
             </div>
 
             <div class="tags-container">
@@ -110,7 +198,7 @@
             <!-- 用户档案卡片 -->
             <div class="card">
                 <div class="card-title" data-i18n="home.profile_title">你的绿色档案</div>
-                <div class="card-subtitle" data-i18n="home.profile_subtitle">设置一个昵称,我们会在本机悄悄为你记录每一次节约。</div>
+                <div class="card-subtitle" data-i18n="home.profile_subtitle">设置一个昵称，我们会在本机悄悄为你记录每一次节约。</div>
                 
                 <div class="input-group">
                     <label class="input-label" data-i18n="home.nickname_label">环保昵称(仅保存在本机)</label>
@@ -315,7 +403,7 @@
             <!-- 今日摄入概览表格 -->
             <div class="card">
                 <div class="card-title" data-i18n="home.today_overview_title">今日摄入概览</div>
-                <div class="card-subtitle" data-i18n="home.today_overview_subtitle">提示:可直接在表格中修改摄入数据,支持删除单条记录</div>
+                <div class="card-subtitle" data-i18n="home.today_overview_subtitle">提示：可直接在表格中修改摄入数据，支持删除单条记录</div>
                 
                 <div id="today-intake-table" style="margin-top: 16px;"></div>
                 
@@ -329,7 +417,7 @@
         <div id="page-recipes" class="page">
             <div class="card">
                 <div class="card-title" data-i18n="recipe.title">智能食谱生成器</div>
-                <div class="card-subtitle" data-i18n="recipe.subtitle">选择就餐人数和食材,我们将为你推荐刚刚好的份量。</div>
+                <div class="card-subtitle" data-i18n="recipe.subtitle">选择就餐人数和食材，我们将为你推荐刚刚好的份量。</div>
                 
                 <!-- 就餐人数 -->
                 <div class="input-group">
@@ -362,23 +450,33 @@
 
                 <!-- 自定义食材 -->
                 <div class="input-group">
-                    <label class="input-label" data-i18n="recipe.ingredients_label">主要食材(多种食材用英文逗号分隔)</label>
-                    <input type="text" id="custom-ingredients" class="input-field" data-i18n-placeholder="recipe.ingredients_placeholder_extended" placeholder="例如: 番茄,鸡蛋,土豆">
+                    <label class="input-label" data-i18n="recipe.ingredients_label">主要食材(支持逗号或顿号分隔，也可只勾选下方冰箱库存)</label>
+                    <input type="text" id="custom-ingredients" class="input-field" data-i18n-placeholder="recipe.ingredients_placeholder_extended" placeholder="例如：番茄、鸡蛋、土豆" oninput="updateImpactRealtime()">
+                    <div class="fg-recipe-cravings" aria-label="快捷食材灵感">
+                        <span class="fg-recipe-cravings-label" data-i18n="recipe.quick_add_label">手边常见：</span>
+                        <button type="button" class="fg-craving-pill" onclick="appendRecipeIngredient('recipe.quick_ing_tomato')" data-i18n="recipe.quick_ing_tomato">+ 番茄</button>
+                        <button type="button" class="fg-craving-pill" onclick="appendRecipeIngredient('recipe.quick_ing_egg')" data-i18n="recipe.quick_ing_egg">+ 鸡蛋</button>
+                        <button type="button" class="fg-craving-pill" onclick="appendRecipeIngredient('recipe.quick_ing_chicken')" data-i18n="recipe.quick_ing_chicken">+ 鸡胸肉</button>
+                        <button type="button" class="fg-craving-pill" onclick="appendRecipeIngredient('recipe.quick_ing_broccoli')" data-i18n="recipe.quick_ing_broccoli">+ 西兰花</button>
+                        <button type="button" class="fg-craving-pill" onclick="appendRecipeIngredient('recipe.quick_ing_beef')" data-i18n="recipe.quick_ing_beef">+ 牛肉</button>
+                    </div>
                 </div>
 
-                <!-- 使用冰箱食材选项 -->
-                <div style="margin: 16px 0;">
-                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-                        <input type="checkbox" id="use-fridge" style="width: 18px; height: 18px;">
+                <!-- 使用冰箱食材选项 + 实时库存联动预览托盘 -->
+                <div class="fg-fridge-link-box" id="recipe-fridge-link-box">
+                    <label class="fg-fridge-link-toggle" for="use-fridge">
+                        <input type="checkbox" id="use-fridge" style="width: 18px; height: 18px;" onchange="onUseFridgeToggle()">
                         <span data-i18n="recipe.use_fridge_checkbox">同时使用冰箱现有食材</span>
+                        <span class="fg-fridge-link-badge" id="recipe-fridge-link-badge"></span>
                     </label>
+                    <div id="recipe-fridge-preview" class="fg-fridge-preview-tray" aria-live="polite"></div>
                 </div>
 
                 <!-- 饭量系数 -->
                 <div class="input-group">
                     <label class="input-label">个人饭量系数: <span id="appetite-value">1.0</span></label>
                     <input type="range" class="slider" id="appetite-slider" min="0.7" max="2.0" step="0.1" value="1.0" oninput="updateAppetiteValue(this.value); updateImpactRealtime()">
-                    <div class="card-subtitle" style="margin-top: 8px;" data-i18n="recipe.appetite_subtitle">如果你家人饭量偏大/偏小,可以微调基础份量系数。</div>
+                    <div class="card-subtitle" style="margin-top: 8px;" data-i18n="recipe.appetite_subtitle">如果你家人饭量偏大/偏小，可以微调基础份量系数。</div>
                 </div>
 
                 <!-- 食谱生成计数器 -->
@@ -445,6 +543,7 @@
                             <button type="button" class="toolbar-chip-btn" onclick="exportRecipeCardImage()" data-i18n="common.export_card">导出食谱卡片</button>
                         </div>
                     </div>
+                    <div id="recipe-fridge-used-banner" class="fg-recipe-fridge-used" role="status" aria-live="polite" hidden></div>
                     <div id="recipe-content" class="result-box" aria-live="polite"></div>
                 </div>
             </div>
@@ -498,26 +597,41 @@
         <!-- AI助手页 -->
         <div id="page-chat" class="page">
             <div class="card">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+                <div class="fg-chat-head">
                     <div>
                         <div class="card-title" data-i18n="chat.title">AI 对话助手</div>
-                        <div class="card-subtitle" data-i18n="chat.subtitle">有任何关于食谱、营养、烹饪的问题,都可以问我!</div>
+                        <div class="card-subtitle" data-i18n="chat.subtitle">有任何关于食谱、营养、烹饪的问题，都可以问我！</div>
                     </div>
-                    <span id="chat-memory-badge" hidden style="flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--container-green); color: var(--on-container-green); font-size: 12.5px; font-weight: 600;">🧠 <span data-i18n="chat.memory_badge">3 天记忆中</span></span>
+                    <span id="chat-memory-badge" class="fg-chat-badge" hidden>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.6V12l2.8 1.8"/></svg>
+                        <span data-i18n="chat.memory_badge">3 天记忆中</span>
+                    </span>
                 </div>
                 
-                <!-- 快捷问题（原版有，Web版缺失） -->
-                <div style="margin-bottom: 16px;">
-                    <div style="font-weight: 600; color: var(--text-primary); margin-bottom: 8px;" data-i18n="chat.quick_questions_title">常见问题：</div>
-                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                        <button class="btn btn-secondary" onclick="askQuickQuestion('chat.question_potato_sprout')" style="flex: none; padding: 8px 12px; font-size: 13px;" data-i18n="chat.question_potato_sprout">土豆发芽了能吃吗？</button>
-                        <button class="btn btn-secondary" onclick="askQuickQuestion('chat.question_vegetable_storage')" style="flex: none; padding: 8px 12px; font-size: 13px;" data-i18n="chat.question_vegetable_storage">如何保存蔬菜？</button>
-                        <button class="btn btn-secondary" onclick="askQuickQuestion('chat.question_meat_alternative')" style="flex: none; padding: 8px 12px; font-size: 13px;" data-i18n="chat.question_meat_alternative">肉类替代品？</button>
-                        <button class="btn btn-secondary" onclick="askQuickQuestion('chat.question_remove_fishy')" style="flex: none; padding: 8px 12px; font-size: 13px;" data-i18n="chat.question_remove_fishy">怎么去除腥味？</button>
+                <!-- 快捷问题（好奇心分层胶囊 + 冰箱直连） -->
+                <div class="fg-chat-quick">
+                    <div class="fg-chat-quick-title" data-i18n="chat.quick_questions_title">大家都在问：</div>
+                    <div class="fg-chat-quick-row">
+                        <button type="button" class="btn btn-secondary fg-chat-prompt-chip fg-chat-prompt-chip--highlight" onclick="askFridgeSuggestionInChat()" data-i18n="chat.question_fridge_tonight">用我的冰箱库存，今晚做什么好？</button>
+                        <button type="button" class="btn btn-secondary fg-chat-prompt-chip" onclick="askQuickQuestion('chat.question_overnight_food')" data-i18n="chat.question_overnight_food">隔夜菜加热还能吃吗？</button>
+                        <button type="button" class="btn btn-secondary fg-chat-prompt-chip" onclick="askQuickQuestion('chat.question_fatloss_dinner')" data-i18n="chat.question_fatloss_dinner">减脂期晚餐怎么吃不饿？</button>
+                        <button type="button" class="btn btn-secondary fg-chat-prompt-chip" onclick="askQuickQuestion('chat.question_potato_sprout')" data-i18n="chat.question_potato_sprout">土豆发芽了能吃吗？</button>
+                        <button type="button" class="btn btn-secondary fg-chat-prompt-chip" onclick="askQuickQuestion('chat.question_vegetable_storage')" data-i18n="chat.question_vegetable_storage">如何保存蔬菜？</button>
+                        <button type="button" class="btn btn-secondary fg-chat-prompt-chip" onclick="askQuickQuestion('chat.question_meat_alternative')" data-i18n="chat.question_meat_alternative">肉类替代品？</button>
+                        <button type="button" class="btn btn-secondary fg-chat-prompt-chip" onclick="askQuickQuestion('chat.question_remove_fishy')" data-i18n="chat.question_remove_fishy">怎么去除腥味？</button>
                     </div>
                 </div>
                 
-                <div id="chat-messages" style="min-height: 450px; max-height: 650px; overflow-y: auto; overflow-x: hidden; overflow-wrap: break-word; margin: 20px 0; padding: 20px; background: color-mix(in srgb, var(--card-bg) 72%, transparent); border-radius: 16px; border: 1px solid var(--border);"></div>
+                <div class="fg-chat-thread-wrap">
+                    <div id="chat-messages" class="fg-chat-thread" style="overflow-x: hidden; overflow-wrap: break-word;"></div>
+                    <div id="chat-empty-state" class="fg-chat-empty" aria-hidden="true">
+                        <span class="fg-chat-empty-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.8A2.3 2.3 0 0 1 6.8 4.5h10.4a2.3 2.3 0 0 1 2.3 2.3v7.6a2.3 2.3 0 0 1-2.3 2.3H9.6L5.4 19.6a.6.6 0 0 1-1-.5l.1-2.6V6.8Z"/><path d="M8.6 9.4h6.8"/><path d="M8.6 12.4h4.2"/></svg>
+                        </span>
+                        <div class="fg-chat-empty-title" data-i18n="chat.empty_title">还没有对话</div>
+                        <div class="fg-chat-empty-hint" data-i18n="chat.empty_hint">从下面的常见问题开始，或直接输入你想问的</div>
+                    </div>
+                </div>
                 
                 <div class="inline-action-row chat-input-row" style="display: flex; gap: 12px;">
                     <input type="text" id="chat-input" class="input-field" data-i18n-placeholder="chat.input_placeholder" placeholder="输入您的问题..." style="flex: 1;" onkeypress="if(event.key==='Enter') sendChat()">
@@ -536,12 +650,12 @@
 
             <div class="card">
                 <div class="card-title" data-i18n="fridge.title">智能冰箱管理</div>
-                <div class="card-subtitle" data-i18n="fridge.subtitle">记录冰箱食材,避免过期浪费</div>
+                <div class="card-subtitle" data-i18n="fridge.subtitle">记录冰箱食材，避免过期浪费</div>
 
                 <div class="fridge-form-grid">
                     <div class="input-group">
                         <label class="input-label" for="fridge-name" data-i18n="fridge.name_label">食材名称</label>
-                        <input type="text" id="fridge-name" class="input-field" data-i18n-placeholder="fridge.name_placeholder" placeholder="例如: 番茄">
+                        <input type="text" id="fridge-name" class="input-field" data-i18n-placeholder="fridge.name_placeholder" placeholder="例如：番茄">
                     </div>
 
                     <div class="input-group">
@@ -670,38 +784,52 @@
 
         <!-- 语音交互页 -->
         <div id="page-voice" class="page">
-            <div class="card">
-                <div class="card-title" data-i18n="voice.interaction_title">🎤 语音交互 - 说话问 AI</div>
-                <div class="card-subtitle" data-i18n="voice.interaction_subtitle">语音转文字 · 一键问 AI</div>
+            <div class="card fg-voice-card">
+                <div class="fg-section-head">
+                    <span class="fg-section-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.6" width="6" height="10.2" rx="3"/><path d="M5.6 11.4a6.4 6.4 0 0 0 12.8 0"/><path d="M12 17.8v2.8"/><path d="M8.6 20.6h6.8"/></svg>
+                    </span>
+                    <div>
+                        <div class="card-title" data-i18n="voice.interaction_title">语音交互 - 说话问 AI</div>
+                        <div class="card-subtitle" data-i18n="voice.interaction_subtitle">语音转文字 · 一键问 AI</div>
+                    </div>
+                </div>
 
-                <!-- 语音输入显示区 -->
-                <div style="background: color-mix(in srgb, var(--card-bg) 50%, transparent); border-radius: 15px; padding: 20px; margin-bottom: 20px; min-height: 250px;">
-                    <div style="font-weight: 600; margin-bottom: 10px; color: var(--text-primary);" data-i18n="voice.voice_input_label">📢 语音输入</div>
-                    <textarea id="voice-input-display" style="width: 100%; min-height: 200px; border: none; background: transparent; font-size: 16px; resize: vertical; outline: none;" data-i18n-placeholder="voice.voice_input_placeholder" placeholder="正在初始化，请稍候..."></textarea>
+                <!-- 语音输入显示区（空闲 / 录音 / 识别结果三态，Apple 几何声波占位） -->
+                <div id="voice-stage" class="fg-voice-stage" data-voice-state="idle">
+                    <div class="fg-voice-stage-head">
+                        <span class="fg-voice-state-dot" aria-hidden="true"></span>
+                        <span class="fg-voice-stage-label" data-i18n="voice.voice_input_label">语音输入</span>
+                    </div>
+                    <textarea id="voice-input-display" class="fg-voice-display" data-i18n-placeholder="voice.voice_input_placeholder" placeholder="点击下方「按住说话」开始录音，识别结果会显示在这里"></textarea>
+                    <div class="fg-voice-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
                 </div>
 
                 <!-- 录音进度条 -->
-                <div id="recording-progress" style="display: none; margin-bottom: 20px;">
-                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
-                        <span id="recording-label" style="font-weight: 600; color: var(--primary);" data-i18n="voice.recording_label">🎙️ 正在录音...</span>
-                        <span id="recording-time" style="color: var(--text-secondary);"></span>
+                <div id="recording-progress" class="fg-voice-progress" style="display: none;">
+                    <div class="fg-voice-progress-head">
+                        <span id="recording-label" class="fg-voice-recording-label" data-i18n="voice.recording_label">正在录音...</span>
+                        <span id="recording-time"></span>
                     </div>
                     <div class="progress-bar">
-                        <div id="recording-progress-fill" class="progress-fill" style="width: 0%;"></div>
+                        <div id="recording-progress-fill" class="progress-fill" style="transform: scaleX(0);"></div>
                     </div>
                 </div>
 
                 <!-- 按钮区 -->
-                <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 20px;">
-                    <button class="btn btn-primary" onclick="startVoiceRecording()" id="record-btn" style="height: 80px; width: 200px; font-size: 20px;" data-i18n="voice.record_button">🎤 按住说话</button>
-                    <button class="btn btn-secondary" onclick="stopRecordingEarly()" id="early-stop-btn" style="display: none;" data-i18n="voice.early_stop_button">✅ 确定（提前结束）</button>
+                <div class="fg-voice-actions">
+                    <button type="button" class="btn btn-primary fg-voice-record-btn" onclick="startVoiceRecording()" id="record-btn">
+                        <svg class="fg-btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3.6" width="6" height="10.2" rx="3"/><path d="M5.6 11.4a6.4 6.4 0 0 0 12.8 0"/><path d="M12 17.8v2.8"/><path d="M8.6 20.6h6.8"/></svg>
+                        <span id="record-btn-label" data-i18n="voice.record_button">按住说话</span>
+                    </button>
+                    <button type="button" class="btn btn-secondary fg-voice-early-stop" onclick="stopRecordingEarly()" id="early-stop-btn" style="display: none;" data-i18n="voice.early_stop_button">确定（提前结束）</button>
                 </div>
 
                 <!-- 确认按钮组（识别成功后显示） -->
-                <div id="voice-confirm-buttons" style="display: none; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 20px;">
-                    <button class="btn btn-primary" onclick="confirmAndAskAI()" data-i18n="voice.confirm_button">✅ 确定（向 AI 提问）</button>
-                    <button class="btn btn-secondary" onclick="editVoiceText()" data-i18n="voice.edit_button">✏️ 修改文字</button>
-                    <button class="btn btn-secondary" onclick="cancelVoiceRecording()" data-i18n="voice.cancel_button">❌ 取消</button>
+                <div id="voice-confirm-buttons" class="fg-voice-confirm" style="display: none;">
+                    <button type="button" class="btn btn-primary" onclick="confirmAndAskAI()" data-i18n="voice.confirm_button">确定（向 AI 提问）</button>
+                    <button type="button" class="btn btn-secondary" onclick="editVoiceText()" data-i18n="voice.edit_button">修改文字</button>
+                    <button type="button" class="btn btn-secondary" onclick="cancelVoiceRecording()" data-i18n="voice.cancel_button">取消</button>
                 </div>
             </div>
         </div>
@@ -761,107 +889,40 @@
     <!-- ✨ 三态一体化启动/登录/注册动效舞台 (splash → login ↔ signup) -->
     <div id="auth-modal" class="fg-auth-overlay is-open" role="dialog" aria-modal="true" aria-label="FoodGuardian AI 账户入口" onclick="if(event.target === this) tryCloseAuthModal()">
         <div id="fg-auth-stage" class="fg-stage" data-state="splash">
-            <!-- 多层流体波纹背景（双击重播 splash → login 动效） -->
+            <!-- 多层斜向流体大波浪（影片 1:1：深底斜切带 + 5 层 S 弧色带，login/signup 相位反转重排） -->
             <div id="fg-stage-bg" class="fg-stage-bg">
-                <!-- login 态波纹：深邃森绿 + 薄荷青高光弧 + 右下暖琥珀光晕 -->
-                <div class="fg-wave-layer fg-wave-layer--login" aria-hidden="true">
-                    <svg viewBox="0 0 430 844" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-                        <defs>
-                            <linearGradient id="fgLoginBase" x1="0%" y1="0%" x2="100%" y2="75%">
-                                <stop offset="0%" stop-color="#0B3323"/>
-                                <stop offset="52%" stop-color="#15543B"/>
-                                <stop offset="100%" stop-color="#227653"/>
-                            </linearGradient>
-                            <linearGradient id="fgLoginRibbon1" x1="0%" y1="15%" x2="100%" y2="85%">
-                                <stop offset="0%" stop-color="#25865D" stop-opacity="0.72"/>
-                                <stop offset="58%" stop-color="#52B98B" stop-opacity="0.88"/>
-                                <stop offset="100%" stop-color="#8CE0B8" stop-opacity="0.92"/>
-                            </linearGradient>
-                            <linearGradient id="fgLoginRibbon2" x1="15%" y1="0%" x2="95%" y2="100%">
-                                <stop offset="0%" stop-color="#1A6848" stop-opacity="0.45"/>
-                                <stop offset="65%" stop-color="#62C79B" stop-opacity="0.62"/>
-                                <stop offset="100%" stop-color="#DDF7EA" stop-opacity="0.38"/>
-                            </linearGradient>
-                            <radialGradient id="fgLoginAmberGlow" cx="84%" cy="41%" r="44%">
-                                <stop offset="0%" stop-color="#F5BC7A" stop-opacity="0.92"/>
-                                <stop offset="45%" stop-color="#E89246" stop-opacity="0.62"/>
-                                <stop offset="100%" stop-color="#E89246" stop-opacity="0"/>
-                            </radialGradient>
-                            <radialGradient id="fgLoginMintGlow" cx="72%" cy="14%" r="46%">
-                                <stop offset="0%" stop-color="#8AE0B8" stop-opacity="0.58"/>
-                                <stop offset="55%" stop-color="#3BA677" stop-opacity="0.24"/>
-                                <stop offset="100%" stop-color="#15543B" stop-opacity="0"/>
-                            </radialGradient>
-                        </defs>
-                        <rect width="430" height="844" fill="url(#fgLoginBase)"/>
-                        <circle cx="315" cy="110" r="230" fill="url(#fgLoginMintGlow)"/>
-                        <path d="M-40 245 C 85 170, 215 110, 345 10 C 405 -32, 470 -10, 470 70 L 470 430 L -40 430 Z" fill="url(#fgLoginRibbon1)" opacity="0.62"/>
-                        <path d="M-50 320 C 90 250, 200 175, 365 88 C 425 56, 468 85, 468 180 L 468 460 L -50 460 Z" fill="url(#fgLoginRibbon2)" opacity="0.72"/>
-                        <path d="M-20 385 C 125 322, 248 258, 455 190 L 455 480 L -20 480 Z" fill="#175A3F" opacity="0.34"/>
-                        <ellipse cx="365" cy="342" rx="205" ry="155" fill="url(#fgLoginAmberGlow)"/>
-                    </svg>
-                </div>
-
-                <!-- signup 态波纹：明亮通透青翠 + 冰薄荷高光弧 + 暖金杏橙光影 -->
-                <div class="fg-wave-layer fg-wave-layer--signup" aria-hidden="true">
-                    <svg viewBox="0 0 430 844" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-                        <defs>
-                            <linearGradient id="fgSignupBase" x1="0%" y1="0%" x2="100%" y2="65%">
-                                <stop offset="0%" stop-color="#2FA370"/>
-                                <stop offset="48%" stop-color="#48BE89"/>
-                                <stop offset="100%" stop-color="#7EE0B5"/>
-                            </linearGradient>
-                            <linearGradient id="fgSignupPocket" x1="0%" y1="20%" x2="90%" y2="95%">
-                                <stop offset="0%" stop-color="#228258" stop-opacity="0.82"/>
-                                <stop offset="62%" stop-color="#3AA976" stop-opacity="0.65"/>
-                                <stop offset="100%" stop-color="#6DD2A5" stop-opacity="0.25"/>
-                            </linearGradient>
-                            <linearGradient id="fgSignupIceArc" x1="10%" y1="0%" x2="95%" y2="85%">
-                                <stop offset="0%" stop-color="#98EBC5" stop-opacity="0.88"/>
-                                <stop offset="55%" stop-color="#CCF7E3" stop-opacity="0.82"/>
-                                <stop offset="100%" stop-color="#EEFDF6" stop-opacity="0.66"/>
-                            </linearGradient>
-                            <radialGradient id="fgSignupPeachTop" cx="88%" cy="10%" r="44%">
-                                <stop offset="0%" stop-color="#FAD39B" stop-opacity="0.88"/>
-                                <stop offset="52%" stop-color="#F5B261" stop-opacity="0.46"/>
-                                <stop offset="100%" stop-color="#F5B261" stop-opacity="0"/>
-                            </radialGradient>
-                            <radialGradient id="fgSignupPeachBot" cx="82%" cy="32%" r="40%">
-                                <stop offset="0%" stop-color="#FBD6A2" stop-opacity="0.85"/>
-                                <stop offset="55%" stop-color="#F2AA58" stop-opacity="0.45"/>
-                                <stop offset="100%" stop-color="#F2AA58" stop-opacity="0"/>
-                            </radialGradient>
-                        </defs>
-                        <rect width="430" height="844" fill="url(#fgSignupBase)"/>
-                        <circle cx="385" cy="75" r="210" fill="url(#fgSignupPeachTop)"/>
-                        <path d="M-30 140 C 80 120, 175 72, 315 -10 L 460 -10 L 460 360 L -30 360 Z" fill="url(#fgSignupIceArc)" opacity="0.72"/>
-                        <path d="M-40 96 C 110 105, 195 162, 295 270 L -40 340 Z" fill="url(#fgSignupPocket)"/>
-                        <path d="M95 290 C 205 188, 305 128, 465 78 L 465 360 L 95 360 Z" fill="url(#fgSignupIceArc)" opacity="0.54"/>
-                        <ellipse cx="355" cy="272" rx="195" ry="130" fill="url(#fgSignupPeachBot)"/>
-                    </svg>
-                </div>
+                <canvas id="fg-wave-canvas" class="fg-wave-canvas" aria-hidden="true"></canvas>
+                <div class="fg-wave-layer fg-wave-layer--login" aria-hidden="true"></div>
+                <div class="fg-wave-layer fg-wave-layer--signup" aria-hidden="true"></div>
             </div>
 
             <!-- 共享元素品牌 Logo：原创「守护叶盾 + 餐碗弧环 + 暖金微光点」多部件拼合动效 -->
             <div id="fg-brand-lockup" class="fg-brand-lockup" aria-hidden="true">
                 <svg id="fg-brand-mark" class="fg-brand-mark" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <!-- ① 上方守护环弧 -->
+                    <defs>
+                        <linearGradient id="fgLogoCrescent" x1="15%" y1="100%" x2="85%" y2="0%">
+                            <stop offset="0%" stop-color="#B9EBD2"/>
+                            <stop offset="52%" stop-color="#F4C88C"/>
+                            <stop offset="100%" stop-color="#FBE3BC"/>
+                        </linearGradient>
+                    </defs>
+                    <!-- ① S 弧上片（奶白半月，自右上旋入） -->
                     <path id="fg-logo-piece-a" class="fg-brand-piece-a"
-                          d="M 13.4 26.8 A 19.4 19.4 0 0 1 39.2 14.0"
-                          stroke="#FFFFFF" stroke-width="4.2" stroke-linecap="round" opacity="0.98"/>
-                    <!-- ② 下方餐碗托弧（零浪费闭环） -->
+                          d="M 15 32 A 17 17 0 0 1 49 32 C 41 32, 41 44, 32 44 C 23 44, 23 20, 15 32 Z"
+                          fill="#FFFFFF"/>
+                    <!-- ② S 弧下片（翡翠+暖杏半月，自左下旋入，与上片拼成完整圆） -->
                     <path id="fg-logo-piece-b" class="fg-brand-piece-b"
-                          d="M 13.8 36.2 A 19.4 19.4 0 0 0 50.2 36.2"
-                          stroke="rgba(235, 252, 244, 0.92)" stroke-width="4.6" stroke-linecap="round"/>
-                    <!-- ③ 中心舒展双叶嫩芽 -->
+                          d="M 15 32 A 17 17 0 0 0 49 32 C 41 32, 41 44, 32 44 C 23 44, 23 20, 15 32 Z"
+                          fill="url(#fgLogoCrescent)"/>
+                    <!-- ③ 上片内嵌极简双叶嫩芽（守护标识，旋合后舒展） -->
                     <g id="fg-logo-sprout" class="fg-brand-sprout">
-                        <path d="M 32 43.2 C 32 39.5, 32 36.8, 32 34.4" stroke="#FFFFFF" stroke-width="2.9" stroke-linecap="round"/>
-                        <path d="M 31.8 38.2 C 24.4 38.0, 19.4 33.0, 19.0 26.2 C 25.8 25.6, 31.2 30.2, 31.8 38.2 Z" fill="rgba(223, 247, 235, 0.95)"/>
-                        <path d="M 32.1 36.2 C 32.4 27.2, 38.6 21.8, 46.2 22.6 C 45.8 30.2, 40.2 36.4, 32.1 36.2 Z" fill="#FFFFFF"/>
+                        <path d="M 32 30.5 C 32 27.2, 32 25.0, 32 23.2" stroke="#1D7A52" stroke-width="1.6" stroke-linecap="round"/>
+                        <path d="M 31.8 27.4 C 27.4 27.2, 24.6 24.4, 24.2 20.4 C 28.2 20.2, 31.4 23.0, 31.8 27.4 Z" fill="#2A7B56"/>
+                        <path d="M 32.2 26.2 C 32.4 21.4, 35.8 18.2, 39.8 18.6 C 39.4 22.8, 36.2 26.2, 32.2 26.2 Z" fill="#3E9D71"/>
                     </g>
                     <!-- ④ 右上暖金 AI 微光星芒 -->
                     <path id="fg-logo-spark" class="fg-brand-spark"
-                          d="M 49.0 10.6 C 49.4 13.6, 50.8 15.0, 53.8 15.4 C 50.8 15.8, 49.4 17.2, 49.0 20.2 C 48.6 17.2, 47.2 15.8, 44.2 15.4 C 47.2 15.0, 48.6 13.6, 49.0 10.6 Z"
+                          d="M 51.0 8.6 C 51.4 11.6, 52.8 13.0, 55.8 13.4 C 52.8 13.8, 51.4 15.2, 51.0 18.2 C 50.6 15.2, 49.2 13.8, 46.2 13.4 C 49.2 13.0, 50.6 11.6, 51.0 8.6 Z"
                           fill="#FAD394"/>
                 </svg>
                 <span id="fg-brand-wordmark" class="fg-brand-wordmark">FoodGuardian</span>
@@ -898,8 +959,14 @@
                 </div>
             </div>
 
-            <!-- 白色底部大圆角卡片（login 61% ↔ signup 71% 原地延展复用） -->
+            <!-- 白色底部表单卡（顶部附着实时连续插值的左低右高液态斜 S 弧冠，与卡片零接缝同帧变形） -->
             <div id="fg-stage-card" class="fg-stage-card">
+                <div id="fg-card-crest-wrap" class="fg-card-crest-wrap" aria-hidden="true">
+                    <svg class="fg-card-crest-svg" viewBox="0 0 430 60" preserveAspectRatio="none">
+                        <path id="fg-card-crest-path" d="M 0 52 C 135 53, 265 6, 430 5 L 430 60 L 0 60 Z" fill="#FFFFFF"/>
+                    </svg>
+                </div>
+                <div class="fg-stage-card-scroll">
                 <!-- ① 登录/注册共用表单视图（核心输入框零销毁复用） -->
                 <div id="auth-form-view" class="fg-card-panel">
                     <div class="fg-form-fields fg-stagger-item">
@@ -975,7 +1042,7 @@
                                 <span class="fg-quick-icon-caption" data-i18n="auth.quick_recover">恢复码</span>
                             </button>
 
-                            <button type="button" id="fg-quick-lang-btn" class="fg-quick-icon-btn" onclick="toggleLanguage()" title="中英切换">
+                            <button type="button" id="fg-quick-lang-btn" class="fg-quick-icon-btn" onclick="toggleLanguage()" title="中英切换" aria-label="切换中英语言">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="#2B7A9E" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <circle cx="12" cy="12" r="9"/>
                                     <path d="M3.6 9h16.8M3.6 15h16.8"/>
@@ -984,7 +1051,7 @@
                                 <span class="fg-quick-icon-caption" data-i18n="auth.quick_language">中 / EN</span>
                             </button>
 
-                            <button type="button" id="fg-quick-theme-btn" class="fg-quick-icon-btn" onclick="toggleTheme()" title="深浅主题">
+                            <button type="button" id="fg-quick-theme-btn" class="fg-quick-icon-btn" onclick="toggleTheme()" title="深浅主题" aria-label="切换深浅主题">
                                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                                     <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.6 6.6 0 0 0 10.5 10.5Z" fill="#3E4458"/>
                                     <circle cx="17.5" cy="6.5" r="2.2" fill="#F29A3D"/>
@@ -1057,6 +1124,7 @@
                     <button type="button" class="fg-primary-btn" onclick="submitPasswordRecovery()" data-i18n="auth.reset_password">重设密码</button>
                     <button type="button" class="fg-secondary-btn" onclick="closeRecoveryView()" data-i18n="auth.back_to_login">返回登录</button>
                 </div>
+                </div>
             </div>
         </div>
     </div>
@@ -1091,77 +1159,68 @@
 
     <!-- 7天历史记录模态框 -->
     <div id="history-modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 3000; justify-content: center; align-items: center;">
-        <div style="background: var(--card-bg); border-radius: 20px; padding: 30px; max-width: 800px; width: 90%; max-height: 80vh; overflow-y: auto;">
+        <div style="background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-xl); padding: 30px; max-width: 800px; width: 90%; max-height: 80vh; overflow-y: auto; box-shadow: var(--shadow-lg);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
                 <h2 style="margin: 0;" data-i18n="home.history_modal_title">近 7 天摄入记录</h2>
-                <button onclick="closeHistoryModal()" style="background: none; border: none; font-size: 24px; cursor: pointer;">×</button>
+                <button type="button" onclick="closeHistoryModal()" aria-label="关闭近 7 天摄入记录" style="background: none; border: none; min-width: 44px; min-height: 44px; font-size: 24px; cursor: pointer; border-radius: var(--radius-sm);">×</button>
             </div>
             <div id="history-content"></div>
         </div>
     </div>
 
     <!-- 拍照识菜模态框 -->
-    <div id="image-recognition-modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 3000; justify-content: center; align-items: center;">
-        <div style="background: var(--card-bg); border-radius: 24px; padding: 0; max-width: 900px; width: 95%; max-height: 90vh; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.3);">
-            <!-- 头部 -->
-            <div style="background: var(--primary); padding: 24px 30px; display: flex; justify-content: space-between; align-items: center;">
-                <div>
-                    <h2 style="margin: 0; color: white; font-size: 24px;" data-i18n="camera.title"> 拍照识菜</h2>
-                    <div style="color: rgba(255,255,255,0.9); font-size: 14px; margin-top: 4px;" data-i18n="camera.subtitle">上传食材图片，AI 自动识别</div>
+    <!-- 拍照识菜弹窗（Apple 几何光学风：发丝边框 + 单色线性图标 + 主次分明的操作层级） -->
+    <div id="image-recognition-modal" class="fg-camera-overlay" role="dialog" aria-modal="true" aria-labelledby="fg-camera-title">
+        <div class="fg-camera-dialog">
+            <div class="fg-camera-head">
+                <div class="fg-camera-head-main">
+                    <span class="fg-camera-head-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2 2 0 0 1 6 6.5h2.2l1.2-2h5.2l1.2 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9Z"/><circle cx="12" cy="12.8" r="3.3"/></svg>
+                    </span>
+                    <div>
+                        <h2 id="fg-camera-title" class="fg-camera-title" data-i18n="camera.title">拍照识菜</h2>
+                        <div class="fg-camera-subtitle" data-i18n="camera.subtitle">上传食材图片，AI 自动识别</div>
+                    </div>
                 </div>
-                <button onclick="closeImageRecognitionModal()" style="background: rgba(255,255,255,0.2); border: none; width: 36px; height: 36px; border-radius: 50%; color: white; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s;">✕</button>
+                <button type="button" class="fg-camera-close" onclick="closeImageRecognitionModal()" aria-label="关闭">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
             </div>
 
-            <!-- 内容区 -->
-            <div class="image-modal-body" style="padding: 30px; overflow-y: auto; max-height: calc(90vh - 100px); display: flex; flex-direction: column;">
-                <!-- 图片预览区 -->
-                <div id="image-preview-area" style="width: 100%; min-height: 350px; max-height: 450px; background: var(--card-bg-muted); border-radius: 16px; display: flex; justify-content: center; align-items: center; margin-bottom: 24px; border: 3px dashed var(--primary); transition: all 0.3s; overflow: hidden; position: relative; flex-shrink: 0;">
-                    <div style="text-align: center; color: var(--text-secondary); padding: 20px;">
-                        <div style="font-size: 72px; margin-bottom: 16px; opacity: 0.6;">📷</div>
-                        <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;" data-i18n="camera.upload_hint">点击上传或拖拽图片到此处</div>
-                        <div style="font-size: 13px; color: var(--text-secondary); opacity: 0.7;" data-i18n="camera.format_hint">支持 JPG、PNG、WebP 格式</div>
-                    </div>
-                </div>
-                
-                <!-- 按钮区 -->
-                <div class="image-action-row" style="display: flex; gap: 16px; justify-content: center; align-items: center; margin-bottom: 24px; flex-wrap: nowrap;">
+            <div class="fg-camera-body">
+                <!-- 图片预览区（点击 / 拖拽均可上传，空态由 JS 注入统一线性图标） -->
+                <div id="image-preview-area" class="fg-camera-dropzone" onclick="triggerImageUpload()" role="button" tabindex="0" aria-label="选择图片"></div>
+
+                <!-- 操作区：次要操作同行 + 主操作独立一行，层级清晰 -->
+                <div class="fg-camera-actions">
                     <input type="file" id="image-upload-input" accept="image/*" style="display: none;" onchange="handleImageUpload(event)">
-                    <button class="btn btn-primary" onclick="document.getElementById('image-upload-input').click()" style="flex: 1; min-width: 0; padding: 14px 20px; font-size: 15px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;">
-                        <span>📤</span>
-                        <span data-i18n="camera.select_image">选择图片</span>
-                    </button>
-                    <button class="btn btn-secondary" onclick="takePhotoWithCamera()" style="flex: 1; min-width: 0; padding: 14px 20px; font-size: 15px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;">
-                        <span>📷</span>
-                        <span data-i18n="camera.take_photo">拍照</span>
-                    </button>
-                    <button class="btn btn-primary" onclick="recognizeImage()" id="recognize-btn" style="flex: 1; min-width: 0; padding: 14px 20px; font-size: 15px; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;">
-                        <span>🔍</span>
-                        <span data-i18n="camera.start_recognition">开始识别</span>
+                    <div class="fg-camera-actions-row">
+                        <button type="button" class="btn btn-secondary fg-camera-btn" onclick="document.getElementById('image-upload-input').click()">
+                            <svg class="fg-btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/><circle cx="8.6" cy="9.6" r="1.6"/><path d="M4.4 17.2l4.6-4.3 3.4 3.2 3.1-2.9 4.1 4"/></svg>
+                            <span id="camera-pick-label" data-i18n="camera.select_image">选择图片</span>
+                        </button>
+                        <button type="button" class="btn btn-secondary fg-camera-btn" onclick="takePhotoWithCamera()">
+                            <svg class="fg-btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A2 2 0 0 1 6 6.5h2.2l1.2-2h5.2l1.2 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9Z"/><circle cx="12" cy="12.8" r="3.3"/></svg>
+                            <span id="camera-shot-label" data-i18n="camera.take_photo">拍照</span>
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-primary fg-camera-recognize" onclick="recognizeImage()" id="recognize-btn">
+                        <svg class="fg-btn-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6.2A2.2 2.2 0 0 1 6.2 4H8"/><path d="M16 4h1.8A2.2 2.2 0 0 1 20 6.2V8"/><path d="M20 16v1.8a2.2 2.2 0 0 1-2.2 2.2H16"/><path d="M8 20H6.2A2.2 2.2 0 0 1 4 17.8V16"/><path d="M12 8.4v7.2"/><path d="M8.4 12h7.2"/></svg>
+                        <span id="recognize-btn-label" data-i18n="camera.start_recognition">开始识别</span>
                     </button>
                 </div>
-                
+
                 <!-- 识别结果 -->
-                <div id="recognition-result" style="display: none;">
-                    <div style="background: var(--container-green); border-radius: 18px; padding: 24px;">
-                        <div style="font-weight: 700; font-size: 18px; color: var(--primary); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
-                            <span>✨</span>
-                            <span data-i18n="camera.recognition_result">识别结果</span>
-                        </div>
-                        
-                        <!-- 🆕 可编辑的食材输入框 -->
-                        <div style="margin-bottom: 16px;">
-                            <label style="display: block; font-size: 14px; color: var(--text-secondary); margin-bottom: 8px; font-weight: 600;" data-i18n="camera.recognized_label">📝 识别到的食材（可编辑）：</label>
-                            <textarea id="recognized-ingredients-input" style="width: 100%; min-height: 80px; padding: 12px; border: 2px solid var(--border); border-radius: 10px; font-size: 15px; resize: vertical; outline: none; transition: all 0.3s; background: var(--card-bg); color: var(--text-primary);" data-i18n-placeholder="camera.recognized_placeholder" placeholder="例如：西红柿,鸡蛋,青椒"></textarea>
-                            <div style="font-size: 12px; color: var(--text-secondary); margin-top: 6px; opacity: 0.8;" data-i18n="camera.edit_hint">💡 提示：如果识别不准确，您可以手动修改，用逗号分隔</div>
-                        </div>
-                        
-                        <!-- 确认按钮 -->
-                        <button onclick="confirmRecognizedIngredients()" class="btn btn-primary" style="width: 100%; padding: 14px; font-size: 16px; border-radius: 12px; margin-top: 12px;" data-i18n="camera.confirm_button">
-                            ✅ 确认并录入摄入数据
-                        </button>
-                        
-                        <div id="recognition-content" style="color: var(--text-primary); line-height: 1.8; font-size: 15px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border);"></div>
+                <div id="recognition-result" class="fg-camera-result" style="display: none;">
+                    <div class="fg-camera-result-title">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l1.9 5.3 5.3 1.9-5.3 1.9L12 18l-1.9-5.3L4.8 10.8l5.3-1.9L12 3.6Z"/></svg>
+                        <span data-i18n="camera.recognition_result">识别结果</span>
                     </div>
+                    <label class="fg-camera-label" for="recognized-ingredients-input" data-i18n="camera.recognized_label">识别到的食材（可编辑）：</label>
+                    <textarea id="recognized-ingredients-input" class="fg-camera-textarea" data-i18n-placeholder="camera.recognized_placeholder" placeholder="例如：西红柿、鸡蛋、青椒"></textarea>
+                    <div class="fg-camera-hint" data-i18n="camera.edit_hint">提示：如果识别不准确，您可以手动修改，用逗号分隔</div>
+                    <button type="button" onclick="confirmRecognizedIngredients()" class="btn btn-primary fg-camera-confirm" data-i18n="camera.confirm_button">确认并录入摄入数据</button>
+                    <div id="recognition-content" class="fg-camera-result-note"></div>
                 </div>
             </div>
         </div>

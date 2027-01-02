@@ -11,6 +11,7 @@ from ..ai_client import call_ai_api, call_ai_api_stream, extract_ai_stream_error
 from ..config import now_china, rt
 from ..eco import calculate_impact, parse_dining_preferences
 from ..nutrition import (
+    build_daily_recommendation_prompt,
     generate_daily_recommendation,
     generate_multi_group_nutrition_report,
     generate_nutrition_report,
@@ -22,6 +23,7 @@ from ..prompts import build_recipe_prompt, shopping_price_context
 from ..storage import (
     CHAT_MEMORY_MAX_AGE,
     CHAT_MEMORY_STORE_LIMIT,
+    annotate_fridge_expiry,
     get_current_user,
     load_data,
     sanitize_chat_history,
@@ -29,6 +31,66 @@ from ..storage import (
 )
 
 bp = Blueprint('ai', __name__)
+
+_INGREDIENT_SPLIT_RE = re.compile(r'[,，、;；\n]+')
+_FRIDGE_RECIPE_PRIORITY = {'urgent': 0, 'soon': 1, 'fresh': 2, 'unknown': 3}
+_FRIDGE_RECIPE_LIMIT = 6
+
+
+def _parse_ingredient_list(raw) -> list[str]:
+    """兼容中英文逗号、顿号、分号与换行拆分食材并保序去重。"""
+    seen: set[str] = set()
+    items: list[str] = []
+    for part in _INGREDIENT_SPLIT_RE.split(str(raw or '')):
+        cleaned = part.strip()
+        if not cleaned:
+            continue
+        key = cleaned.lower()
+        if key not in seen:
+            seen.add(key)
+            items.append(cleaned)
+    return items
+
+
+def _resolve_recipe_ingredients(custom_ingredients: str, use_fridge: bool) -> tuple[list[str], list[str], list[str]]:
+    """合并用户输入与冰箱可用食材（临期优先、跳过已过期、同名去重）。
+
+    返回: (combined_ingredients, user_ingredients, fridge_used_names)
+    """
+    user_ingredients = _parse_ingredient_list(custom_ingredients)
+    fridge_used: list[str] = []
+
+    if use_fridge:
+        raw_inventory = load_data().get('fridge_inventory', [])
+        enriched = annotate_fridge_expiry(raw_inventory)
+        usable = [
+            it for it in enriched
+            if isinstance(it, dict) and str(it.get('name') or '').strip() and it.get('expiry_status') != 'expired'
+        ]
+        usable.sort(
+            key=lambda it: (
+                _FRIDGE_RECIPE_PRIORITY.get(it.get('expiry_status') or 'unknown', 3),
+                it.get('days_left') if isinstance(it.get('days_left'), int) else 9999,
+            )
+        )
+        seen_fridge: set[str] = set()
+        for item in usable:
+            name = str(item.get('name') or '').strip()
+            key = name.lower()
+            if key not in seen_fridge:
+                seen_fridge.add(key)
+                fridge_used.append(name)
+            if len(fridge_used) >= _FRIDGE_RECIPE_LIMIT:
+                break
+
+    combined: list[str] = []
+    seen_all: set[str] = set()
+    for name in user_ingredients + fridge_used:
+        key = name.lower()
+        if key not in seen_all:
+            seen_all.add(key)
+            combined.append(name)
+    return combined, user_ingredients, fridge_used
 
 # 注入 AI 上下文的记忆条数上限：只带最近 12 条，控制 token 成本。
 CHAT_MEMORY_CONTEXT_MESSAGES = 12
@@ -101,20 +163,31 @@ def generate_recipe():
     except (TypeError, ValueError) as exc:
         return jsonify({'success': False, 'error': str(exc)}), 400
 
-    # 解析食材
-    ingredients = [i.strip() for i in custom_ingredients.split(',') if i.strip()]
-
-    if use_fridge:
-        fridge_data = load_data().get('fridge_inventory', [])
-        fridge_ingredients = [item['name'] for item in fridge_data[:5]]
-        ingredients.extend(fridge_ingredients)
+    # 解析食材（兼容中英文逗号/顿号，开启冰箱联动时临期优先且去重、跳过已过期）
+    ingredients, user_ingredients, fridge_used = _resolve_recipe_ingredients(custom_ingredients, bool(use_fridge))
 
     if not ingredients:
-        error_msg = '请至少输入一种食材' if language == 'zh-CN' else 'Please enter at least one ingredient'
+        if use_fridge:
+            error_msg = (
+                '请输入食材或先在「冰箱」中添加未过期食材'
+                if language == 'zh-CN'
+                else 'Please enter an ingredient or add fresh items to your Fridge first'
+            )
+        else:
+            error_msg = '请至少输入一种食材' if language == 'zh-CN' else 'Please enter at least one ingredient'
         return jsonify({'success': False, 'error': error_msg})
 
     # 🌐 使用多语言 Prompt 构建函数
-    prompt = build_recipe_prompt(ingredients, people_num, meal_type, appetite, use_fridge, language)
+    prompt = build_recipe_prompt(
+        ingredients,
+        people_num,
+        meal_type,
+        appetite,
+        bool(use_fridge),
+        language,
+        user_ingredients=user_ingredients,
+        fridge_ingredients=fridge_used,
+    )
 
     try:
         api_result = rt('call_ai_api', call_ai_api)(prompt, api_type="auto")
@@ -126,7 +199,8 @@ def generate_recipe():
             return jsonify({
                 'success': True,
                 'recipe': api_result['content'],
-                'impact': impact
+                'impact': impact,
+                'fridge_used': fridge_used,
             })
         else:
             return jsonify({
@@ -138,18 +212,18 @@ def generate_recipe():
 
 @bp.route('/api/calculate_impact', methods=['POST'])
 def calculate_impact_api():
-    """仅计算环保影响，不生成食谱（用于实时更新）"""
+    """仅计算环保影响，不生成食谱（用于实时更新，支持同步计入冰箱食材）"""
     data = request.get_json(silent=True) or {}
     custom_ingredients = data.get('custom_ingredients', '')
     meal_type = data.get('meal_type', 'home')  # 🔑 新增：接收用餐类型
+    use_fridge = bool(data.get('use_fridge', False))
 
     try:
         people_num, appetite = parse_dining_preferences(data, 3, 1.0)
     except (TypeError, ValueError) as exc:
         return jsonify({'success': False, 'error': str(exc)}), 400
 
-    # 解析食材
-    ingredients = [i.strip() for i in custom_ingredients.split(',') if i.strip()]
+    ingredients, _, fridge_used = _resolve_recipe_ingredients(custom_ingredients, use_fridge)
 
     if not ingredients:
         return jsonify({'success': False, 'error': '请至少输入一种食材'})
@@ -159,7 +233,8 @@ def calculate_impact_api():
 
     return jsonify({
         'success': True,
-        'impact': impact
+        'impact': impact,
+        'fridge_used': fridge_used,
     })
 
 @bp.route('/api/nutrition_assess', methods=['POST'])
@@ -291,20 +366,31 @@ def generate_recipe_stream():
     except (TypeError, ValueError) as exc:
         return jsonify({'success': False, 'error': str(exc)}), 400
 
-    ingredients = [i.strip() for i in custom_ingredients.split(',') if i.strip()]
-
-    if use_fridge:
-        fridge_data = load_data().get('fridge_inventory', [])
-        fridge_ingredients = [item['name'] for item in fridge_data[:5]]
-        ingredients.extend(fridge_ingredients)
+    ingredients, user_ingredients, fridge_used = _resolve_recipe_ingredients(custom_ingredients, bool(use_fridge))
 
     if not ingredients:
         def error_gen():
-            msg = '请至少输入一种食材' if language == 'zh-CN' else 'Please enter at least one ingredient'
+            if use_fridge:
+                msg = (
+                    '请输入食材或先在「冰箱」中添加未过期食材'
+                    if language == 'zh-CN'
+                    else 'Please enter an ingredient or add fresh items to your Fridge first'
+                )
+            else:
+                msg = '请至少输入一种食材' if language == 'zh-CN' else 'Please enter at least one ingredient'
             yield f"data: {json.dumps({'error': msg}, ensure_ascii=False)}\n\n"
         return Response(error_gen(), mimetype='text/event-stream')
 
-    prompt = build_recipe_prompt(ingredients, people_num, meal_type, appetite, use_fridge, language)
+    prompt = build_recipe_prompt(
+        ingredients,
+        people_num,
+        meal_type,
+        appetite,
+        bool(use_fridge),
+        language,
+        user_ingredients=user_ingredients,
+        fridge_ingredients=fridge_used,
+    )
     impact = calculate_impact(ingredients, people_num, appetite, meal_type)
 
     def generate():
@@ -316,7 +402,7 @@ def generate_recipe_stream():
                 return
             full_content += chunk
             yield f"data: {json.dumps({'content': chunk}, ensure_ascii=False)}\n\n"
-        yield f"data: {json.dumps({'done': True, 'impact': impact, 'full_content': full_content}, ensure_ascii=False)}\n\n"
+        yield f"data: {json.dumps({'done': True, 'impact': impact, 'full_content': full_content, 'fridge_used': fridge_used}, ensure_ascii=False)}\n\n"
         yield "data: [DONE]\n\n"
 
     return Response(
@@ -325,7 +411,6 @@ def generate_recipe_stream():
         headers={
             'Cache-Control': 'no-cache',
             'X-Accel-Buffering': 'no',
-            'Connection': 'keep-alive'
         }
     )
 
@@ -395,7 +480,6 @@ Please respond in a friendly and professional tone in English."""
         headers={
             'Cache-Control': 'no-cache',
             'X-Accel-Buffering': 'no',
-            'Connection': 'keep-alive'
         }
     )
 
@@ -542,7 +626,6 @@ Please respond entirely in English."""
         headers={
             'Cache-Control': 'no-cache',
             'X-Accel-Buffering': 'no',
-            'Connection': 'keep-alive'
         }
     )
 
@@ -552,7 +635,10 @@ def generate_daily_recommendation_stream():
     """生成明日饮食推荐 - SSE流式输出（基于今日摄入缺口）"""
     current_data = load_data()
     population_group = current_data.get('population_group', 'adults')
-    fridge_items = current_data.get('fridge_inventory', [])
+    fridge_items = [
+        it for it in annotate_fridge_expiry(current_data.get('fridge_inventory', []))
+        if isinstance(it, dict) and it.get('expiry_status') != 'expired'
+    ]
 
     body = request.get_json(silent=True) or {}
     language = body.get('language', 'zh-CN')
@@ -715,18 +801,25 @@ Please respond entirely in English."""
                 headers={
                     'Cache-Control': 'no-cache',
                     'X-Accel-Buffering': 'no',
-                    'Connection': 'keep-alive'
                 }
             )
 
         else:
-            recommendation = generate_daily_recommendation(
+            prompt = build_daily_recommendation_prompt(
                 user_intake, population_group, fridge_items, language,
                 people_num=people_num, appetite=appetite
             )
 
             def generate():
-                yield f"data: {json.dumps({'content': recommendation, 'full_content': recommendation, 'done': True}, ensure_ascii=False)}\n\n"
+                full_content = ""
+                for chunk in rt('call_ai_api_stream', call_ai_api_stream)(prompt):
+                    stream_error = extract_ai_stream_error(chunk)
+                    if stream_error:
+                        yield f"data: {json.dumps({'error': stream_error}, ensure_ascii=False)}\n\n"
+                        return
+                    full_content += chunk
+                    yield f"data: {json.dumps({'content': chunk}, ensure_ascii=False)}\n\n"
+                yield f"data: {json.dumps({'done': True, 'full_content': full_content}, ensure_ascii=False)}\n\n"
                 yield "data: [DONE]\n\n"
 
             return Response(
@@ -735,7 +828,6 @@ Please respond entirely in English."""
                 headers={
                     'Cache-Control': 'no-cache',
                     'X-Accel-Buffering': 'no',
-                    'Connection': 'keep-alive'
                 }
             )
 
@@ -874,7 +966,10 @@ def generate_daily_recommendation_route():
     """生成明日饮食推荐（基于今日摄入缺口）"""
     current_data = load_data()
     population_group = current_data.get('population_group', 'adults')
-    fridge_items = current_data.get('fridge_inventory', [])
+    fridge_items = [
+        it for it in annotate_fridge_expiry(current_data.get('fridge_inventory', []))
+        if isinstance(it, dict) and it.get('expiry_status') != 'expired'
+    ]
 
     # 🌐 从请求中获取语言设置
     body = request.get_json(silent=True) or {}
@@ -1226,6 +1321,5 @@ Please respond entirely in English."""
         headers={
             'Cache-Control': 'no-cache',
             'X-Accel-Buffering': 'no',
-            'Connection': 'keep-alive'
         }
     )

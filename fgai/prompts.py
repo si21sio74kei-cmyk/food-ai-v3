@@ -17,8 +17,17 @@ def get_language_from_request():
         pass
     return 'zh-CN'
 
-def build_recipe_prompt(ingredients, people_num, meal_type, appetite, use_fridge, language='zh-CN'):
-    """根据语言构建食谱生成 Prompt"""
+def build_recipe_prompt(
+    ingredients,
+    people_num,
+    meal_type,
+    appetite,
+    use_fridge,
+    language='zh-CN',
+    user_ingredients=None,
+    fridge_ingredients=None,
+):
+    """根据语言构建食谱生成 Prompt（支持纯用户输入、纯冰箱库存、混合联动三种模式）"""
 
     # 根据餐型设置风格描述
     meal_style_map = {
@@ -29,17 +38,35 @@ def build_recipe_prompt(ingredients, people_num, meal_type, appetite, use_fridge
     }
     meal_style = meal_style_map.get(meal_type, meal_style_map['home'])
 
+    resolved_user = list(user_ingredients) if user_ingredients is not None else list(ingredients or [])
+    if use_fridge:
+        if fridge_ingredients is not None:
+            resolved_fridge = list(fridge_ingredients)
+        else:
+            fridge_data = load_data().get('fridge_inventory', [])
+            resolved_fridge = [item['name'] for item in fridge_data[:6] if isinstance(item, dict) and item.get('name')]
+    else:
+        resolved_fridge = []
+
     if language == 'en-US':
-        # 英文 Prompt
-        ingredients_str = ', '.join(ingredients)
-        fridge_data = load_data().get('fridge_inventory', [])
-        fridge_item_names = [item['name'] for item in fridge_data[:5]]
-        fridge_str = ', '.join(fridge_item_names) if fridge_item_names else 'None'
+        # 英文 Prompt（仅在 use_fridge=True 时才注入冰箱食材）
+        user_str = ', '.join(resolved_user) if resolved_user else 'None (use Fridge Stock as main ingredients)'
+        fridge_str = ', '.join(resolved_fridge) if resolved_fridge else 'None'
+        all_str = ', '.join(ingredients or resolved_user or resolved_fridge)
+        fridge_info_line = f"\n- Fridge stock ingredients (prioritize expiring soon): {fridge_str}" if use_fridge and resolved_fridge else ""
+        fridge_rule_block = (
+            f"""1. **Combine user input and fridge stock transparently**:
+   - ⭐ User-input ingredients ({user_str}) are primary; if empty, use 【Fridge Stock】 ({fridge_str}) directly as main ingredients!
+   - 🧊 Fridge ingredients ({fridge_str}) should be actively incorporated (prioritizing soon-to-expire items) to prevent food waste.
+   - ✅ Every dish's 【Ingredients List】 MUST clearly label 【User Input】 vs 【Fridge Stock】."""
+            if use_fridge and resolved_fridge
+            else f"""1. **Prioritize user-input ingredients**:
+   - ⭐ User-input ingredients ({all_str}) must be the main ingredients of each dish."""
+        )
 
         prompt = f"""Please generate a family-friendly eco-friendly recipe based on the following ingredients:
 【Basic Information】
-- Main ingredients: {ingredients_str}
-- Fridge ingredients: {fridge_str}
+- Main ingredients: {all_str}{fridge_info_line}
 - Number of people: {people_num}
 - Appetite level: {appetite}
 - Meal type: {meal_style['en']}
@@ -74,44 +101,41 @@ def build_recipe_prompt(ingredients, people_num, meal_type, appetite, use_fridge
    - Snack: Can be individual fruit or drink
 
 【Smart Dish Generation Rules】
-1. **Prioritize user-input ingredients**:
-   - ⭐ User-input ingredients ({ingredients_str}) must be the main ingredients
-   - 🧊 Fridge ingredients ({fridge_str}) can be used as complementary or auxiliary ingredients
-   - ✅ Each dish must clearly label which ingredients are 【User Input】 and which are 【Fridge Stock】
+{fridge_rule_block}
 
 2. **Labeling format requirements**:
-   In the 【Ingredients List】 of each dish, must label like this:
+   In the 【Ingredients List】 of each dish, label ingredient sources clearly:
    - 【User Input】Main ingredient 1: xxx grams
-   - 【Fridge Stock】Auxiliary: xxx grams
+   - 【Fridge Stock】Ingredient: xxx grams (whenever fridge stock is used)
 
 3. **If user inputs few ingredients**:
-   - Can reasonably combine with common fridge ingredients
-   - But must clearly label the source
+   - Can reasonably combine with fridge stock or common pantry seasonings
+   - Clearly label the source
 
 4. **If user inputs many ingredients**:
-   - Prioritize using user-input ingredients
-   - Fridge ingredients as seasoning or side dishes
+   - Prioritize using all selected ingredients
+   - Avoid leaving usable fridge stock unused
 
 5. **Smartly decide number of dishes based on ingredient count**:
-   - If user inputs ≤3 types of ingredients, can generate 1-2 dishes/drinks
-   - If user inputs >3 types of ingredients, must generate multiple dishes (2-4), distribute ingredients reasonably across different dishes
-   - **Key: Not all ingredients need to be mixed in one dish! Can handle separately based on ingredient characteristics**
-   - Ensure all input ingredients are fully utilized to avoid waste
+   - If total ingredient types ≤3, generate 1-2 dishes/drinks
+   - If total ingredient types >3, generate multiple dishes (2-4) and distribute ingredients reasonably across dishes
+   - **Key: Not all ingredients need to be mixed in one dish! Handle separately based on ingredient characteristics**
+   - Ensure ingredients are fully utilized to avoid waste
 
-6. **Prioritize user-input ingredients as main ingredients**:
-   - ⭐ **First priority**: User-input ingredients must be the **main ingredients** of each dish
-   - ⭐ **Second priority**: Other auxiliary ingredients (onion, ginger, garlic, seasonings, side vegetables) are only supplements
+6. **Keep selected ingredients as the stars of each dish**:
+   - ⭐ **First priority**: Selected main/fridge ingredients must be the **main ingredients** of each dish
+   - ⭐ **Second priority**: Other auxiliary ingredients (onion, ginger, garlic, seasonings) are only supplements
    - ✅ Correct example: User inputs "potato, beef" → "Braised beef with potato" (both potato and beef are main ingredients)
    - ❌ Wrong example: User inputs "potato, beef" → "Stir-fried potato strips with green pepper" (green pepper is not user-input but becomes main ingredient)
 
 7. **Reasonably combine ingredients, do not force same-type ingredients together**:
-   - ❌ Wrong example: Stir-fry "potato, radish, winter melon, pumpkin" all in one dish (all vegetables, but unreasonable combination)
+   - ❌ Wrong example: Stir-fry "potato, radish, winter melon, pumpkin" all in one dish (all vegetables, unreasonable combination)
    - ✅ Correct example: "Braised beef with potato", "Shredded radish stir-fry", "Pumpkin scrambled eggs"
-   - Each dish should contain different categories of ingredients (e.g., meat + vegetables, eggs + vegetables), nutritionally balanced
+   - Each dish should balance different categories (e.g., meat + vegetables, eggs + vegetables)
 
 8. **Each dish must include the following complete structure**:
-【Dish Name】xxx (should reflect "home-style" characteristic)
-【Ingredient Category】xxx (e.g., Meat + Vegetables, Eggs + Soy Products, etc.)
+【Dish Name】xxx (matching the chosen meal style)
+【Ingredient Category】xxx (e.g., Meat + Vegetables, Eggs + Vegetables, etc.)
 【Ingredients List】
 - Main ingredient 1: xxx grams (precise calculation, considering number of people and appetite level)
 - Main ingredient 2: xxx grams
@@ -145,7 +169,7 @@ If generating multiple dishes, list them sequentially in the following format:
 【Ingredient Category】xxx
 【Ingredients List】
 - 【User Input】Main ingredient 1: xxx grams
-- 【Fridge Stock】Auxiliary: xxx grams (if used)
+- 【Fridge Stock】Ingredient: xxx grams (if used)
 【Cooking Steps】
 Step 1: xxx
 Step 2: xxx
@@ -163,16 +187,22 @@ Step 5: xxx
 
 Please respond entirely in English."""
     else:
-        # 中文 Prompt (原有逻辑)
-        if use_fridge and ingredients:
-            fridge_data = load_data().get('fridge_inventory', [])
-            fridge_item_names = [item['name'] for item in fridge_data[:5]]
-            fridge_str = "、".join(fridge_item_names)
+        # 中文 Prompt
+        if use_fridge and resolved_fridge:
+            fridge_str = "、".join(resolved_fridge)
+            user_str = "、".join(resolved_user) if resolved_user else "（未额外输入，请直接以冰箱现有食材作为主料）"
+            all_str = "、".join(ingredients or resolved_user or resolved_fridge)
+            primary_rule = (
+                f"- ⭐ 用户未额外输入自定义食材，请直接以【冰箱库存】（{fridge_str}）作为每道菜的主料，优先消耗临期食材！"
+                if not resolved_user
+                else f"- ⭐ 用户输入的食材（{user_str}）与【冰箱库存】（{fridge_str}）合理搭配，优先消耗临期食材"
+            )
 
             prompt = f"""请根据以下食材生成家庭环保食谱：
 【基本信息】
-- 主要食材：{', '.join(ingredients)}
-- 冰箱现有食材：{fridge_str}
+- 本次全部可用食材：{all_str}
+- 用户输入食材：{user_str}
+- 冰箱现有食材（按临期优先排序）：{fridge_str}
 - 就餐人数：{people_num}人
 - 饭量系数：{appetite}
 - 用餐类型：{meal_style['zh']}
@@ -210,15 +240,15 @@ Please respond entirely in English."""
    - 加餐/零食：可以是单独的水果或饮品
 
 【智能菜品生成规则】
-1. **优先使用用户输入的食材**：
-   - ⭐ 用户输入的食材（{', '.join(ingredients)}）必须作为主料
-   - 🧊 冰箱食材（{fridge_str}）可以作为搭配或辅料
-   - ✅ 每个菜品都必须标注哪些是【用户输入】的食材，哪些是【冰箱库存】的食材
+1. **充分联动用户输入与冰箱库存**：
+   {primary_rule}
+   - 🧊 必须切实使用上述冰箱现有食材（{fridge_str}），帮助家庭清库存减浪费
+   - ✅ 每个菜品都必须在【用料清单】中清晰标注哪些来自【用户输入】，哪些来自【冰箱库存】
 
 2. **标注格式要求**：
    在每个菜品的【用料清单】中，必须这样标注：
    - 【用户输入】主料 1: xxx 克
-   - 【冰箱库存】辅料：xxx 克
+   - 【冰箱库存】食材名: xxx 克
 
 3. **如果用户输入的食材较少**：
    - 可以合理搭配冰箱中的常见食材

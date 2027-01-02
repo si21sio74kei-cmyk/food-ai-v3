@@ -1,14 +1,34 @@
 // ==================== 语音模块 ====================
 // 从 app.js 拆分而出（适度模块化），依赖全局状态与工具函数（showToast 等）。
+function setVoiceStageState(stateName) {
+    const stage = document.getElementById('voice-stage');
+    if (stage) stage.dataset.voiceState = stateName || 'idle';
+}
+
+function setRecordBtnLabel(text) {
+    const label = document.getElementById('record-btn-label');
+    if (label) label.textContent = text;
+}
+
+function setRecordBtnRecording(isRecording) {
+    const btn = document.getElementById('record-btn');
+    if (btn) btn.classList.toggle('is-recording', Boolean(isRecording));
+}
+
 function resetVoiceInteractionUI() {
     voiceRecognizedText = '';
-    const initMsg = window.i18n ? window.i18n.t('voice.voice_input_placeholder') : '正在初始化，请稍候...';
-    document.getElementById('voice-input-display').value = initMsg;
+    const initMsg = window.i18n ? window.i18n.t('voice.voice_input_placeholder') : '点击下方「按住说话」开始录音，识别结果会显示在这里';
+    const display = document.getElementById('voice-input-display');
+    if (display) {
+        display.value = '';
+        display.placeholder = initMsg;
+    }
     document.getElementById('recording-progress').style.display = 'none';
     document.getElementById('record-btn').style.display = 'inline-flex';
     document.getElementById('record-btn').disabled = false;
-    const recordBtnText = window.i18n ? window.i18n.t('voice.record_button') : '🎤 按住说话';
-    document.getElementById('record-btn').innerHTML = recordBtnText;
+    setRecordBtnLabel(window.i18n ? window.i18n.t('voice.record_button') : '按住说话');
+    setRecordBtnRecording(false);
+    setVoiceStageState('idle');
     document.getElementById('early-stop-btn').style.display = 'none';
     document.getElementById('early-stop-btn').disabled = false;  // 🔑 关键修复：恢复按钮可用状态
     document.getElementById('voice-confirm-buttons').style.display = 'none';
@@ -62,8 +82,10 @@ async function startVoiceRecording() {
             if (audioChunks.length === 0) {
                 const msg = window.i18n ? window.i18n.t('common.recording_stopped_early') : '⏹️ 已提前停止录音，请重新录音';
                 document.getElementById('voice-input-display').value = msg;
-                const reRecordText = window.i18n ? window.i18n.t('voice.re_record') : '🎤 重新录音';
-                document.getElementById('record-btn').innerHTML = reRecordText;
+                const reRecordText = window.i18n ? window.i18n.t('voice.re_record') : '重新录音';
+                setRecordBtnLabel(reRecordText);
+                setRecordBtnRecording(false);
+                setVoiceStageState('error');
                 return;
             }
                     
@@ -71,8 +93,9 @@ async function startVoiceRecording() {
             const webmBlob = new Blob(audioChunks, { type: 'audio/webm' });
                     
             //  显示"正在识别..."
-            const recognizingText = window.i18n ? window.i18n.t('camera.recognizing') : '🔍 正在识别...';
+            const recognizingText = window.i18n ? window.i18n.t('camera.recognizing') : '正在识别...';
             document.getElementById('voice-input-display').value = recognizingText;
+            setVoiceStageState('busy');
                     
             // 将 webm 转换为 wav（使用 AudioContext）
             try {
@@ -105,6 +128,8 @@ async function startVoiceRecording() {
                     const resultLabel = window.i18n ? window.i18n.t('voice.recognition_result') : '🎤 识别结果：';
                     const confirmHint = window.i18n ? window.i18n.t('voice.confirm_prompt') : '点击下方【确定】按钮使用 AI 解答';
                     document.getElementById('voice-input-display').value = `${resultLabel}\n${voiceRecognizedText}\n\n${confirmHint}`;
+                    setVoiceStageState('result');
+                    setRecordBtnRecording(false);
                             
                     // 隐藏录音按钮，显示确认按钮组
                     document.getElementById('record-btn').style.display = 'none';
@@ -116,20 +141,24 @@ async function startVoiceRecording() {
                     // 🌐 使用国际化文本
                     const errorLabel = window.i18n ? window.i18n.t('voice.recognition_error') : '❌ 识别错误：';
                     document.getElementById('voice-input-display').value = `${errorLabel}${handleApiError(result.error)}`;
-                    const failedMsg = window.i18n ? window.i18n.t('voice.recognition_failed') : '❌ 语音识别失败';
+                    const failedMsg = window.i18n ? window.i18n.t('voice.recognition_failed') : '语音识别失败';
                     showToast(failedMsg);
-                    const reRecordText = window.i18n ? window.i18n.t('voice.re_record') : '🎤 重新录音';
-                    document.getElementById('record-btn').innerHTML = reRecordText;
+                    const reRecordText = window.i18n ? window.i18n.t('voice.re_record') : '重新录音';
+                    setRecordBtnLabel(reRecordText);
+                    setRecordBtnRecording(false);
+                    setVoiceStageState('error');
                 }
             } catch (error) {
                 console.error('音频转换或识别失败:', error);
                 // 🌐 使用国际化文本
                 const failLabel = window.i18n ? window.i18n.t('voice.recognition_error') : '❌ 识别失败：';
                 document.getElementById('voice-input-display').value = `${failLabel}${error.message}`;
-                const failedMsg = window.i18n ? window.i18n.t('voice.recognition_failed') : '❌ 语音识别失败';
+                const failedMsg = window.i18n ? window.i18n.t('voice.recognition_failed') : '语音识别失败';
                 showToast(failedMsg);
-                const reRecordText = window.i18n ? window.i18n.t('voice.re_record') : '🎤 重新录音';
-                document.getElementById('record-btn').innerHTML = reRecordText;
+                const reRecordText = window.i18n ? window.i18n.t('voice.re_record') : '重新录音';
+                setRecordBtnLabel(reRecordText);
+                setRecordBtnRecording(false);
+                setVoiceStageState('error');
             }
         };
                 
@@ -144,8 +173,10 @@ async function startVoiceRecording() {
         recordingStartTime = Date.now();
                 
         // 更新 UI
-        const recordingLabel = window.i18n ? window.i18n.t('common.recording_label_status') : '🎤 录音中...';
-        document.getElementById('record-btn').innerHTML = recordingLabel;
+        const recordingLabel = window.i18n ? window.i18n.t('common.recording_label_status') : '录音中...';
+        setRecordBtnLabel(recordingLabel);
+        setRecordBtnRecording(true);
+        setVoiceStageState('recording');
         document.getElementById('record-btn').disabled = true;
         document.getElementById('early-stop-btn').style.display = 'inline-flex';
         document.getElementById('recording-progress').style.display = 'block';
@@ -158,7 +189,7 @@ async function startVoiceRecording() {
             const progress = Math.min(elapsed / MAX_RECORDING_DURATION, 1.0);
             const remaining = Math.ceil((MAX_RECORDING_DURATION - elapsed) / 1000);
                     
-            document.getElementById('recording-progress-fill').style.width = `${progress * 100}%`;
+            document.getElementById('recording-progress-fill').style.transform = `scaleX(${progress})`;
             document.getElementById('recording-time').textContent = `${remaining}秒`;
                     
             // 达到最大时长自动停止
@@ -169,8 +200,10 @@ async function startVoiceRecording() {
                 
     } catch (error) {
         console.error('麦克风访问失败:', error);
-        document.getElementById('voice-input-display').value = `❌ 麦克风错误：${error.message}`;
-        const msg = window.i18n ? window.i18n.t('common.mic_access_denied') : '❌ 无法访问麦克风，请检查权限设置';
+        document.getElementById('voice-input-display').value = `麦克风错误：${error.message}`;
+        setVoiceStageState('error');
+        setRecordBtnRecording(false);
+        const msg = window.i18n ? window.i18n.t('common.mic_access_denied') : '无法访问麦克风，请检查权限设置';
         showToast(msg);
     }
 }
@@ -253,8 +286,8 @@ function writeString(view, offset, string) {
 function stopRecordingEarly() {
     if (mediaRecorder && mediaRecorder.state === 'recording') {
         //  修复：使用国际化文本替代硬编码中文
-        const stoppingText = window.i18n ? window.i18n.t('common.stopping') : '⏹️ 正在停止...';
-        document.getElementById('early-stop-btn').innerHTML = stoppingText;
+        const stoppingText = window.i18n ? window.i18n.t('common.stopping') : '正在停止...';
+        document.getElementById('early-stop-btn').textContent = stoppingText;
         document.getElementById('early-stop-btn').disabled = true;
         mediaRecorder.stop();
     }
@@ -273,9 +306,8 @@ function cancelVoiceRecording() {
     // 取消并重置
     resetVoiceInteractionUI();
     document.getElementById('record-btn').style.display = 'inline-flex';
-    const recordBtnText = window.i18n ? window.i18n.t('voice.record_button') : '🎤 按住说话';
-    document.getElementById('record-btn').innerHTML = recordBtnText;
-    const msg = window.i18n ? window.i18n.t('common.recording_cancelled') : '❌ 已取消';
+    setRecordBtnLabel(window.i18n ? window.i18n.t('voice.record_button') : '按住说话');
+    const msg = window.i18n ? window.i18n.t('common.recording_cancelled') : '已取消录音';
     showToast(msg);
 }
 
@@ -343,9 +375,10 @@ async function confirmAndAskAI() {
 
         document.getElementById('voice-confirm-buttons').style.display = 'none';
         document.getElementById('record-btn').style.display = 'inline-flex';
-        const recordBtnText = window.i18n ? window.i18n.t('voice.record_button') : '🎤 按住说话';
-        document.getElementById('record-btn').innerHTML = recordBtnText;
+        setRecordBtnLabel(window.i18n ? window.i18n.t('voice.record_button') : '按住说话');
+        setRecordBtnRecording(false);
         document.getElementById('record-btn').disabled = false;
+        if (!displayEl.value.trim()) setVoiceStageState('idle');
 
         voiceRecognizedText = '';
     }

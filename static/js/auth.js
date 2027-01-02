@@ -57,18 +57,48 @@ function getRememberedAuthUsername() {
     }
 }
 
+// 已登录账号视图与未登录表单共用同一头部标题实例，仅切换文案键，保证切换语言后仍正确
+function applyStageHeadline(mode) {
+    const title = document.getElementById('fg-login-title');
+    const sub = document.getElementById('fg-login-subtitle');
+    if (!title || !sub) return;
+    const isAccount = mode === 'account';
+    const titleKey = isAccount ? 'auth.account_center_title' : 'auth.stage_welcome_title';
+    const subKey = isAccount ? 'auth.account_center_subtitle' : 'auth.stage_welcome_subtitle';
+    title.dataset.i18n = titleKey;
+    sub.dataset.i18n = subKey;
+    title.textContent = window.i18n
+        ? window.i18n.t(titleKey)
+        : (isAccount ? '账户中心' : '欢迎回来');
+    sub.textContent = window.i18n
+        ? window.i18n.t(subKey)
+        : (isAccount ? '您的数据已云端同步，换设备登录也能看到' : '从上次绿色餐桌继续你的健康之旅。');
+}
+
 function updateAuthUI() {
     const icon = document.getElementById('auth-icon');
     const btn = document.getElementById('auth-btn');
     if (!icon || !btn) return;
     const isLogged = Boolean(currentUser);
     btn.classList.toggle('is-authenticated', isLogged);
+    const initialEl = document.getElementById('auth-initial');
+    if (initialEl) {
+        const letter = isLogged ? String(currentUser.username || '?').trim().charAt(0).toUpperCase() : '';
+        initialEl.textContent = letter;
+        initialEl.hidden = !isLogged;
+    }
     if (isLogged) {
         btn.title = currentUser.username;
+        btn.setAttribute('aria-label', currentUser.username);
     } else {
         btn.title = window.i18n
             ? window.i18n.t(isGuestMode ? 'auth.guest_mode_enabled' : 'auth.login_title')
             : (isGuestMode ? '游客模式 · 数据不会保存' : '账号登录');
+        btn.setAttribute('aria-label', btn.title);
+    }
+    applyStageHeadline(isLogged ? 'account' : 'welcome');
+    if (typeof window.syncEditorialStatusBar === 'function') {
+        window.syncEditorialStatusBar();
     }
 }
 
@@ -120,7 +150,10 @@ function openAuthModal(options = {}) {
 
     syncAuthStageChrome();
 
+    const stageEl = document.getElementById('fg-auth-stage');
     if (currentUser) {
+        if (stageEl) stageEl.classList.add('is-account-view');
+        applyStageHeadline('account');
         if (window.AuthStage) window.AuthStage.morphTo('login', { instant: true });
         if (loggedView) loggedView.style.display = 'flex';
         if (formView) formView.style.display = 'none';
@@ -131,6 +164,8 @@ function openAuthModal(options = {}) {
             avatarEl.textContent = currentUser.username.charAt(0).toUpperCase();
         }
     } else {
+        if (stageEl) stageEl.classList.remove('is-account-view');
+        applyStageHeadline('welcome');
         if (loggedView) loggedView.style.display = 'none';
         if (formView) formView.style.display = 'flex';
 
@@ -174,6 +209,8 @@ function closeAuthModal() {
     if (!modal) return;
     modal.classList.remove('is-open', 'is-fading-out');
     modal.style.display = 'none';
+    const stageEl = document.getElementById('fg-auth-stage');
+    if (stageEl) stageEl.classList.remove('is-account-view');
     document.documentElement.style.overflow = '';
     document.body.style.overflow = '';
 }

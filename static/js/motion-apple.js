@@ -10,6 +10,8 @@
 
     const PAGE_ORDER = ['home', 'recipes', 'nutrition', 'chat', 'voice', 'fridge', 'shopping'];
     const MOTION_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+    // 切页流光专用缓动：轻微加速再柔和收束，让光带真正“横穿”屏幕而不是瞬间闪现
+    const SWEEP_EASE = 'cubic-bezier(0.35, 0.04, 0.22, 1)';
 
     const TRIVIA_FACTS = {
         'zh-CN': [
@@ -139,20 +141,22 @@
         }
     }
 
-    // ==================== 2. 光学折射细线扫掠 ====================
+    // ==================== 2. 极简光学顶栏微光扫掠（替代杂乱飞线与波浪色块） ====================
     function playFluidColorCurtain(direction, runId) {
-        const ribbon = document.querySelector('#fg-page-curtain .fg-curtain-ribbon');
-        if (!ribbon || typeof ribbon.animate !== 'function') return;
-        const startX = direction >= 0 ? '-110%' : '230%';
-        const endX = direction >= 0 ? '230%' : '-110%';
+        const forward = direction >= 0;
+        const shimmer = document.querySelector('#fg-page-curtain .fg-curtain-shimmer');
+        if (!shimmer || typeof shimmer.animate !== 'function') return;
+        const from = forward ? '-115%' : '260%';
+        const mid = forward ? '52%' : '56%';
+        const to = forward ? '260%' : '-115%';
         runTrackedAnim(
-            ribbon,
+            shimmer,
             [
-                { opacity: 0, transform: `translate3d(${startX}, 0, 0)` },
-                { opacity: 0.95, transform: 'translate3d(60%, 0, 0)', offset: 0.45 },
-                { opacity: 0, transform: `translate3d(${endX}, 0, 0)` },
+                { opacity: 0, transform: `translate3d(${from}, 0, 0)` },
+                { opacity: 0.88, transform: `translate3d(${mid}, 0, 0)`, offset: 0.44 },
+                { opacity: 0, transform: `translate3d(${to}, 0, 0)` },
             ],
-            { duration: 380, easing: MOTION_EASE },
+            { duration: 420, easing: SWEEP_EASE },
             runId
         );
     }
@@ -185,9 +189,9 @@
     }
 
     // ==================== 3. 7 页克制精密光学转场（300-360ms，零卡通弹跳） ====================
-    function getVisibleMotionTargets(pageEl, maxCount = 5) {
+    function getVisibleMotionTargets(pageEl, maxCount = 6) {
         const candidates = pageEl.querySelectorAll(
-            ':scope > .welcome-banner, :scope > .tags-container, :scope > .guided-panel, :scope > .card, :scope > .chat-container, :scope > .voice-container, :scope > div > .card'
+            ':scope > .fg-status-bar, :scope > .welcome-banner, :scope > .tags-container, :scope > .guided-panel, :scope > .card, :scope > .chat-container, :scope > .voice-container, :scope > div > .card'
         );
         const visible = [];
         for (const el of candidates) {
@@ -274,10 +278,10 @@
                 runTrackedAnim(
                     pageEl,
                     [
-                        { opacity: 0.2, transform: 'scale(0.985)', clipPath: 'circle(42% at 50% 18%)' },
-                        { opacity: 1, transform: 'scale(1)', clipPath: 'circle(140% at 50% 18%)' },
+                        { opacity: 0, transform: `translate3d(${direction * 14}px, 0, 0) scale(0.988)` },
+                        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
                     ],
-                    { duration: 360, easing: MOTION_EASE },
+                    { duration: 320, easing: MOTION_EASE },
                     runId
                 );
                 items.forEach((el, idx) => {
@@ -287,7 +291,7 @@
                             { opacity: 0, transform: 'translate3d(0, 10px, 0)' },
                             { opacity: 1, transform: 'translate3d(0, 0, 0)' },
                         ],
-                        { duration: 310, delay: idx * 32, easing: MOTION_EASE },
+                        { duration: 300, delay: idx * 28, easing: MOTION_EASE },
                         runId
                     );
                 });
